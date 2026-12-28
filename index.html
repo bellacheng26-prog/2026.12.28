@@ -1,0 +1,2141 @@
+
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>淡江校園探索物語 2D</title>
+<meta name="claude:search" content="可愛 2D 校園複習 RPG。熬夜寫程式的主角掉進 2D 世界，在小精靈帶領下完成國文、數學、英文、自然、社會五科關卡後長出翅膀回家。">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:Huninn,"Microsoft JhengHei",sans-serif}
+#w{display:block;width:100%;height:100%;touch-action:none}
+button{font:inherit;cursor:pointer;border:2px solid #ff9fbd;border-radius:14px;background:#fff;color:#4a3558;padding:7px 12px;margin:3px}
+#subject-quick-bar{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;right:8px;z-index:5}
+#subject-modal-overlay{position:fixed;inset:0;display:none;z-index:20;background:#4a355899;overflow:auto;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+#subject-modal-box{margin:12px auto;width:min(1080px,95vw);box-sizing:border-box;background:#fffaf0;color:#4a3558;border:5px solid #ff9fbd;border-radius:24px;padding:14px;overflow:auto}
+.subj-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lab-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}.lab-panel{background:#fff;border-radius:16px;padding:10px}
+.atlas-layout{display:grid;grid-template-columns:130px minmax(0,1fr) 130px;gap:8px}.atlas-bottom-tray{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:center}.atlas-side-tray{display:flex;flex-direction:column;align-items:center}.atlas-map-frame{position:relative}.atlas-piece{cursor:grab;touch-action:none}
+canvas,svg{max-width:100%}@media(max-width:700px){.lab-grid{grid-template-columns:1fr}.atlas-layout{grid-template-columns:80px minmax(0,1fr) 80px}}
+#dlg{position:fixed;left:0;right:0;bottom:0;z-index:15;display:none;align-items:flex-end;justify-content:center;gap:6px;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+#dlg canvas{width:min(170px,22vw);transition:.25s}#dlg canvas.off{filter:brightness(.55);transform:scale(.88)}
+#txt{flex:1;max-width:640px;min-height:120px;background:#2f2447ee;color:#fff;border:4px solid #ffd66b;border-radius:18px;padding:12px 16px;font-size:18px;cursor:pointer}
+#txt b{color:#ffd66b;display:block}
+#skip{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:30}
+body,button{font-family:"Cubic 11",DotGothic16,"Microsoft JhengHei",monospace}
+canvas#w,#dlg canvas{image-rendering:pixelated}
+button,#txt,#subject-modal-box,.lab-panel{border-radius:0!important;box-shadow:4px 4px 0 #0004}
+button{background:#fff0c9;border:3px solid #6e4525}
+#txt{background:#fff8e1;color:#4a2f1c;border-color:#6e4525}#txt b{color:#b4502e}
+#subject-modal-box{background:#f4ebc8;border-color:#6e4525}
+#hud{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:6;background:#f4d9a0;border:4px solid #6e4525;padding:4px;white-space:nowrap}
+</style></head><body><canvas id="w"></canvas>
+<div id="dlg"><canvas width="200" height="220"></canvas><div id="txt"><b></b><span></span></div><canvas width="200" height="220"></canvas></div>
+<div id="hud"><button id="bag">🎒 背包</button><button id="crys">💎 水晶 0/5</button><button id="mapb">🗺️ 地圖</button></div>
+<div id="title" style="position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#2f244766;text-align:center"><div style="background:#fff8e1;border:5px solid #6e4525;box-shadow:6px 6px 0 #0005;padding:24px;width:min(440px,84vw);color:#4a2f1c"><div style="font-size:44px">🦊💎🏫</div><h1 style="margin:8px 0;font-size:30px">淡江校園探索物語</h1><p>熬夜的你掉進了 2D 世界，集齊五顆水晶才能回家。</p><button id="start" autofocus style="font-size:24px;padding:12px 32px;background:#ffd66b">▶ 開始遊戲</button></div></div>
+<button id="skip" style="display:none">跳過動畫 ⏭</button>
+<script>
+const promptBtn=document.createElement("button");
+function playTone(freqStart, freqEnd, duration = 0.16, type = 'sine', volume = 0.18) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), ctx.currentTime + duration * 0.85);
+    gain.gain.setValueAtTime(volume, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + duration + 0.02);
+  } catch (e) {}
+}
+ 
+function playCardBeepSound() {
+  playTone(1760, 2093, 0.22, 'sine', 0.18);
+}
+function playWoodClackSound() {
+  playTone(320, 140, 0.12, 'triangle', 0.22);
+}
+function playStampSound() {
+  playTone(190, 75, 0.24, 'sine', 0.28);
+}
+function playExplosionSound() {
+  playTone(150, 42, 0.45, 'sawtooth', 0.26);
+}
+ 
+// 嵌入三科小遊戲專用的音效與通知輔助
+const MiniGameSoundFX = {
+  ctx: null,
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) this.ctx = new AudioCtx();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  },
+  playPluck(freq = 330, duration = 0.8, type = 'triangle', gainVal = 0.12) {
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.006, now + 0.12);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(gainVal, now + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  },
+  playStep() {
+    this.playPluck(135, 0.16, 'sine', 0.07);
+  },
+  playGrind() {
+    this.playPluck(175 + Math.random() * 55, 0.12, 'sawtooth', 0.04);
+  },
+  playBounce() {
+    this.playPluck(190, 0.28, 'sine', 0.13);
+  },
+  playExplosion() {
+    playExplosionSound();
+  },
+  playCompleteChord() {
+    [261.63, 329.63, 392.00, 523.25].forEach((n, idx) => {
+      setTimeout(() => this.playPluck(n, 1.5, 'triangle', 0.1), idx * 85);
+    });
+  }
+};
+ 
+  const miniToastBox = document.createElement('div');
+  miniToastBox.id = 'mini-toast-box';
+  document.body.appendChild(miniToastBox);
+  let miniToastTimer = null;
+  function showMiniToast(msg, type = 'info') {
+    miniToastBox.textContent = msg;
+    miniToastBox.style.display = 'block';
+    if (type === 'error') {
+      miniToastBox.style.background = 'rgba(136, 19, 55, 0.96)';
+      miniToastBox.style.border = '1px solid #fb7185';
+      miniToastBox.style.color = '#ffe4e6';
+    } else if (type === 'success') {
+      miniToastBox.style.background = 'rgba(6, 78, 59, 0.96)';
+      miniToastBox.style.border = '1px solid #34d399';
+      miniToastBox.style.color = '#d1fae5';
+    } else {
+      miniToastBox.style.background = 'rgba(28, 25, 23, 0.96)';
+      miniToastBox.style.border = '1px solid #fbbf24';
+      miniToastBox.style.color = '#fef3c7';
+    }
+    clearTimeout(miniToastTimer);
+    miniToastTimer = setTimeout(() => { miniToastBox.style.display = 'none'; }, 2800);
+  }
+ 
+  const subjectQuickBar = document.createElement('div'); subjectQuickBar.id = 'subject-quick-bar'; document.body.appendChild(subjectQuickBar);
+  const SUBJECT_META = {
+    chinese: { label: '國文樓', icon: '🏮', gameName: '版本 B 皮影戲舞台（10 題）', theme: 'shadow-puppet-theme' },
+    math: { label: '數學樓', icon: '📐', gameName: '123 幾何心算連擊', theme: 'modern-subject-theme' },
+    english: { label: '英文樓', icon: '🔤', gameName: 'ABC 拼字重組', theme: 'modern-subject-theme' },
+    science: { label: '自然樓', icon: '🧪', gameName: '實驗桌藥劑拖曳與石碗研磨（10 題）', theme: 'lab-bench-theme' },
+    social: { label: '社會樓', icon: '🌍', gameName: 'Equal Earth 世界大陸板塊拼圖（10 地塊）', theme: 'atlas-puzzle-theme' },
+  };
+ 
+  const subjectCleared = { chinese: false, math: false, english: false, science: false, social: false };
+  const subjectSubCleared = {
+    chinese: new Set(),
+    science: new Set(),
+    social: new Set(),
+  };
+ 
+  function refreshSubjectQuickBar() {
+    subjectQuickBar.innerHTML = '';
+    Object.entries(SUBJECT_META).forEach(([key, meta]) => {
+      const b = document.createElement('button');
+      b.className = `subj-chip ${subjectCleared[key] ? 'done' : ''}`;
+      let extra = '';
+      if (key === 'chinese') extra = ` (${subjectSubCleared.chinese.size}/10)`;
+      if (key === 'science') extra = ` (${subjectSubCleared.science.size}/10)`;
+      if (key === 'social') extra = ` (${subjectSubCleared.social.size}/10)`;
+      b.textContent = `${meta.icon} ${meta.label}${extra}${subjectCleared[key] ? ' ✔' : ''}`;
+      b.onclick = () => openSubjectMiniGame(key);
+      subjectQuickBar.appendChild(b);
+    });
+  }
+  refreshSubjectQuickBar();
+ 
+  const subjectModalOverlay = document.createElement('div');
+  subjectModalOverlay.id = 'subject-modal-overlay';
+  subjectModalOverlay.innerHTML = `
+    <div id="subject-modal-box" class="shadow-puppet-theme">
+      <div class="subj-header">
+        <div>
+          <h2 id="subj-modal-title" style="margin:0; font-size:1.25rem;"></h2>
+          <div id="subj-modal-sub" style="font-size:0.84rem; opacity:0.88;"></div>
+        </div>
+        <button class="subj-close-btn" id="subj-modal-close">🚪 返回校園（Esc）</button>
+      </div>
+      <div id="subject-body"></div>
+    </div>
+  `;
+  document.body.appendChild(subjectModalOverlay);
+ 
+  let isSubjectModalOpen = false;
+  let activeModalP5 = null;
+ 
+  function cleanupModalP5() {
+    if (activeModalP5) {
+      activeModalP5.remove();
+      activeModalP5 = null;
+    }
+  }
+ 
+  function isAnyOverlayOpen() { return isSubjectModalOpen; }
+  function closeSubjectMiniGame() {
+    cleanupModalP5();
+    isSubjectModalOpen = false;
+    subjectModalOverlay.style.display = 'none';
+    refreshSubjectQuickBar();
+  }
+  document.getElementById('subj-modal-close').onclick = closeSubjectMiniGame;
+ 
+  // =========================================================================
+  // 1. 國文小遊戲（原封不動保留版本 B 混合材質貼圖＋多層次皮影戲舞台 10 題）
+  // =========================================================================
+  const CHINESE_QUESTIONS = [
+    { id: '休', char: '休', mode: 'rest', title: '人 ＋ 木 ＝ 休（倚樹歇息）', leftLabel: '行旅之人', rightLabel: '濃蔭大樹', hint: '拖曳左側「人」皮影靠向右側「木」樹幹歇息', note: '【會意字】人依傍在樹木旁乘涼歇息，合為「休」字。' },
+    { id: '保', char: '保', mode: 'protect', title: '人 ＋ 子 ＝ 保（背負守護）', leftLabel: '大人背影', rightLabel: '繈褓幼兒', hint: '拖曳左側「大人」靠近右側「小孩」背負守護', note: '【會意字】大人張臂背負並護衛幼兒，本義為養育、守護，合為「保」字。' },
+    { id: '林', char: '林', mode: 'twinTree', title: '木 ＋ 木 ＝ 林（雙木成林）', leftLabel: '青翠喬木', rightLabel: '蒼勁古木', hint: '將兩棵「木」皮影拖曳靠攏並立成林', note: '【會意字】兩棵樹木並排生長，表示樹林成片，合為「林」字。' },
+    { id: '森', char: '森', mode: 'forest', title: '木 ＋ 林 ＝ 森（眾木繁茂）', leftLabel: '高聳巨木', rightLabel: '雙木成林', hint: '將「木」拖向「雙木」匯聚成繁茂森林', note: '【會意字】三木重疊，形容樹木極多、幽深繁茂，合為「森」字。' },
+    { id: '明', char: '明', mode: 'sunMoon', title: '日 ＋ 月 ＝ 明（日月同輝）', leftLabel: '旭日金輪', rightLabel: '新月銀鉤', hint: '將「太陽」拖向「月亮」交匯綻放光明', note: '【會意字】太陽與月亮輪流照耀天地，象徵光明、明亮，合為「明」字。' },
+    { id: '目', char: '目', mode: 'eye', title: '眼眶 ＋ 瞳仁 ＝ 目（象形眼目）', leftLabel: '黑亮瞳仁', rightLabel: '橫向眼眶', hint: '將「瞳仁」拖入「眼眶」中央還原象形目字', note: '【象形字】甲骨文描繪橫向眼睛輪廓與中央眼珠，後演變為直立的「目」字。' },
+    { id: '耳', char: '耳', mode: 'ear', title: '耳廓 ＋ 耳垂 ＝ 耳（象形耳輪）', leftLabel: '圓潤耳垂', rightLabel: '彎曲耳廓', hint: '將「耳垂」拖靠「耳廓」下方拼出完整耳朵', note: '【象形字】勾勒人耳外廓與內輪曲線，專司聽覺，演變為「耳」字。' },
+    { id: '口', char: '口', mode: 'mouth', title: '上唇 ＋ 下頷 ＝ 口（象形張口）', leftLabel: '上唇弧線', rightLabel: '下頷輪廓', hint: '將「上唇」拖向「下頷」閉合成張口之形', note: '【象形字】描繪人張開嘴巴的輪廓，象徵言語與飲食，演變為「口」字。' },
+    { id: '山', char: '山', mode: 'mountain', title: '主峰 ＋ 側巒 ＝ 山（三峰並峙）', leftLabel: '西側山巒', rightLabel: '中東主峰', hint: '將「側巒」拖向「主峰」連成綿延山脈', note: '【象形字】模擬三座山峰並立、中間主峰高聳的剪影，演變為「山」字。' },
+    { id: '川', char: '川', mode: 'river', title: '左岸流 ＋ 主河道 ＝ 川（江河奔流）', leftLabel: '支流水波', rightLabel: '主河道流', hint: '將「支流」拖向「主河道」匯成平行川流', note: '【象形字】描繪兩岸之間水流奔騰不息的模樣，演變為「川」字。' }
+  ];
+ 
+  function renderChinesePuppetGame(body) {
+    cleanupModalP5();
+    let qIdx = 0;
+    const StageCtrl = {
+      progress: 0,
+      targetProgress: 0,
+      isDragging: false,
+      completedTriggered: false
+    };
+ 
+    function syncChineseUI() {
+      const q = CHINESE_QUESTIONS[qIdx];
+      const titleEl = document.getElementById('ch-q-title');
+      if (!titleEl) return;
+      const isSolved = subjectSubCleared.chinese.has(q.id);
+      titleEl.textContent = `戲幕第 ${qIdx + 1} / 10 題：${q.title}`;
+      document.getElementById('ch-hint').textContent = `操作提示：${q.hint}（也可直接點擊畫布或拖曳左側皮影）`;
+      document.getElementById('ch-note').innerHTML = isSolved
+        ? `<span style="color:#fcd34d; font-weight:bold;">【篆印已成「${q.char}」】</span>${q.note}`
+        : `<span style="color:#fdba74; font-weight:bold;">【字源預覽】</span>${q.hint}`;
+      document.getElementById('ch-progress-pill').textContent = `已印成 ${subjectSubCleared.chinese.size} / 10 字`;
+    }
+ 
+    body.innerHTML = `
+      <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+        <div>
+          <div id="ch-q-title" style="font-size:1.08rem; font-weight:bold; color:#fed7aa;"></div>
+          <div id="ch-hint" style="font-size:0.8rem; color:#d6d3d1; margin-top:2px;"></div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:6px;">
+          <span id="ch-progress-pill" style="padding:4px 10px; border-radius:8px; font-size:0.8rem; font-weight:bold; background:rgba(245,158,11,0.2); color:#fde68a; border:1px solid rgba(251,191,36,0.35);"></span>
+          <button id="ch-prev" class="subj-close-btn">◀ 上一題</button>
+          <button id="ch-replay" class="subj-close-btn">▶ 演示合字</button>
+          <button id="ch-next" class="subj-close-btn">下一題 ▶</button>
+        </div>
+      </div>
+ 
+      <div id="canvas-wrap-b" style="position:relative; width:100%; aspect-ratio:16/9; min-height:290px; max-height:420px; border-radius:14px; overflow:hidden; background:#261a12; border:1px solid rgba(154,52,18,0.6);"></div>
+ 
+      <div id="ch-note" style="border-radius:12px; background:rgba(0,0,0,0.42); border-left:4px solid #dc2626; padding:10px 14px; font-size:0.88rem; color:#fef3c7; line-height:1.5;"></div>
+    `;
+ 
+    const loadQuestion = (newIdx) => {
+      qIdx = (newIdx + CHINESE_QUESTIONS.length) % CHINESE_QUESTIONS.length;
+      const alreadyDone = subjectSubCleared.chinese.has(CHINESE_QUESTIONS[qIdx].id);
+      StageCtrl.progress = alreadyDone ? 1 : 0;
+      StageCtrl.targetProgress = alreadyDone ? 1 : 0;
+      StageCtrl.isDragging = false;
+      StageCtrl.completedTriggered = alreadyDone;
+      syncChineseUI();
+    };
+ 
+    document.getElementById('ch-prev').onclick = () => loadQuestion(qIdx - 1);
+    document.getElementById('ch-next').onclick = () => loadQuestion(qIdx + 1);
+    document.getElementById('ch-replay').onclick = () => {
+      StageCtrl.isDragging = false;
+      StageCtrl.progress = 0;
+      StageCtrl.targetProgress = 1;
+      StageCtrl.completedTriggered = false;
+      MiniGameSoundFX.playPluck(293.66, 0.7, 'sine', 0.1);
+    };
+ 
+    loadQuestion(0);
+ 
+    activeModalP5 = new p5((sp) => {
+      let silkBackdropBuffer;
+      let woodFrameBuffer;
+      let embers = [];
+      let localDragging = false;
+      let lastStepTick = 0;
+ 
+      sp.setup = () => {
+        const wrap = document.getElementById('canvas-wrap-b');
+        const cnv = sp.createCanvas(wrap.clientWidth || 760, wrap.clientHeight || 400);
+        cnv.parent('canvas-wrap-b');
+        sp.pixelDensity(Math.min(2, window.devicePixelRatio || 1));
+        buildStageTextures();
+        embers = Array.from({ length: 28 }, () => ({
+          x: Math.random() * 900,
+          y: Math.random() * 600,
+          r: 1.2 + Math.random() * 2.5,
+          speed: 0.25 + Math.random() * 0.35,
+          phase: Math.random() * Math.PI * 2
+        }));
+      };
+ 
+      sp.windowResized = () => {
+        const wrap = document.getElementById('canvas-wrap-b');
+        if (wrap && wrap.clientWidth > 10) {
+          sp.resizeCanvas(wrap.clientWidth, wrap.clientHeight);
+          buildStageTextures();
+        }
+      };
+ 
+      function buildStageTextures() {
+        silkBackdropBuffer = sp.createGraphics(sp.width, sp.height);
+        const sctx = silkBackdropBuffer.drawingContext;
+        const bgGrad = sctx.createLinearGradient(0, 0, 0, sp.height);
+        bgGrad.addColorStop(0, '#5a3c22');
+        bgGrad.addColorStop(0.55, '#b88346');
+        bgGrad.addColorStop(1, '#472d18');
+        sctx.fillStyle = bgGrad;
+        sctx.fillRect(0, 0, sp.width, sp.height);
+ 
+        silkBackdropBuffer.stroke(255, 232, 185, 16);
+        silkBackdropBuffer.strokeWeight(1);
+        for (let x = 0; x < sp.width; x += 4) silkBackdropBuffer.line(x, 0, x, sp.height);
+        silkBackdropBuffer.stroke(45, 25, 10, 18);
+        for (let y = 0; y < sp.height; y += 4) silkBackdropBuffer.line(0, y, sp.width, y);
+ 
+        woodFrameBuffer = sp.createGraphics(sp.width, sp.height);
+        woodFrameBuffer.clear();
+        const borderW = Math.max(14, sp.width * 0.024);
+        woodFrameBuffer.noStroke();
+        woodFrameBuffer.fill(32, 19, 11);
+        woodFrameBuffer.rect(0, 0, sp.width, borderW);
+        woodFrameBuffer.rect(0, sp.height - borderW, sp.width, borderW);
+        woodFrameBuffer.rect(0, 0, borderW, sp.height);
+        woodFrameBuffer.rect(sp.width - borderW, 0, borderW, sp.height);
+        woodFrameBuffer.noFill();
+        woodFrameBuffer.stroke(212, 163, 89, 150);
+        woodFrameBuffer.strokeWeight(1.5);
+        woodFrameBuffer.rect(borderW, borderW, sp.width - borderW * 2, sp.height - borderW * 2, 6);
+      }
+ 
+      sp.draw = () => {
+        const dt = Math.min(0.05, sp.deltaTime / 1000);
+        const q = CHINESE_QUESTIONS[qIdx];
+ 
+        if (!StageCtrl.isDragging) {
+          const diff = StageCtrl.targetProgress - StageCtrl.progress;
+          if (Math.abs(diff) > 0.001) {
+            StageCtrl.progress += diff * Math.min(1, dt * 1.6);
+            if (StageCtrl.progress > 0.1 && StageCtrl.progress < 0.78) {
+              lastStepTick += dt;
+              if (lastStepTick > 0.36) {
+                lastStepTick = 0;
+                MiniGameSoundFX.playStep();
+              }
+            }
+          } else {
+            StageCtrl.progress = StageCtrl.targetProgress;
+          }
+        }
+ 
+        if (StageCtrl.progress >= 0.92 && !StageCtrl.completedTriggered) {
+          StageCtrl.completedTriggered = true;
+          subjectSubCleared.chinese.add(q.id);
+          if (subjectSubCleared.chinese.size === CHINESE_QUESTIONS.length) {
+            subjectCleared.chinese = true;
+          }
+          refreshSubjectQuickBar();
+          syncChineseUI();
+          MiniGameSoundFX.playCompleteChord();
+          showMiniToast(`合字印成「${q.char}」！（${subjectSubCleared.chinese.size}/10）`, 'success');
+        }
+ 
+        const w = sp.width;
+        const h = sp.height;
+        const prog = StageCtrl.progress;
+ 
+        sp.image(silkBackdropBuffer, 0, 0, w, h);
+ 
+        const mx = sp.mouseX > 0 && sp.mouseX < w ? sp.mouseX : w * 0.56;
+        const my = sp.mouseY > 0 && sp.mouseY < h ? sp.mouseY : h * 0.44;
+        const ctx = sp.drawingContext;
+        const lampGrad = ctx.createRadialGradient(mx, my, 10, mx, my, w * 0.52);
+        lampGrad.addColorStop(0, 'rgba(255, 242, 195, 0.62)');
+        lampGrad.addColorStop(0.45, 'rgba(242, 182, 95, 0.24)');
+        lampGrad.addColorStop(1, 'rgba(22, 12, 5, 0.65)');
+        ctx.fillStyle = lampGrad;
+        ctx.fillRect(0, 0, w, h);
+ 
+        drawWayangMountains(w, h, mx);
+        const groundY = h * 0.80;
+        drawWayangStageFloor(w, h, groundY);
+ 
+        const rightX = w * 0.64;
+        const startX = w * 0.28;
+        const restX = rightX - w * 0.068;
+        const leftX = sp.lerp(startX, restX, sp.constrain(prog / 0.82, 0, 1));
+ 
+        drawSceneProps(q, leftX, rightX, groundY, w, h, prog);
+        drawStageEmbers(w, h);
+        drawSealAndMeaning(q, w, h, rightX, groundY, prog);
+ 
+        sp.image(woodFrameBuffer, 0, 0, w, h);
+ 
+        sp.push();
+        sp.noStroke();
+        sp.fill(26, 15, 8, 195);
+        sp.rect(22, 20, 215, 28, 8);
+        sp.fill(255, 210, 140);
+        sp.textSize(12);
+        sp.textAlign(sp.LEFT, sp.CENTER);
+        sp.text(prog > 0.9 ? `戲幕：合字印成「${q.char}」` : '戲幕：拖曳左側皮影向右側合字', 32, 34);
+        sp.pop();
+      };
+ 
+      function drawWayangMountains(w, h, mx) {
+        const shift = (mx - w * 0.5) * 0.04;
+        sp.push();
+        sp.noStroke();
+        sp.fill(92, 58, 30, 110);
+        sp.beginShape();
+        sp.vertex(0, h * 0.8);
+        sp.vertex(0, h * 0.55);
+        sp.vertex(w * 0.22 + shift, h * 0.36);
+        sp.vertex(w * 0.48 + shift, h * 0.58);
+        sp.vertex(w * 0.78 + shift, h * 0.33);
+        sp.vertex(w, h * 0.52);
+        sp.vertex(w, h * 0.8);
+        sp.endShape(sp.CLOSE);
+ 
+        const mistX = Math.sin(sp.frameCount * 0.01) * 25;
+        sp.fill(255, 236, 198, 36);
+        sp.ellipse(w * 0.35 + mistX, h * 0.56, w * 0.65, h * 0.14);
+        sp.ellipse(w * 0.72 - mistX, h * 0.62, w * 0.55, h * 0.12);
+        sp.pop();
+      }
+ 
+      function drawWayangStageFloor(w, h, groundY) {
+        sp.push();
+        sp.noStroke();
+        sp.fill(38, 22, 12, 235);
+        sp.rect(0, groundY, w, h - groundY);
+        sp.stroke(235, 185, 105, 170);
+        sp.strokeWeight(2);
+        sp.line(0, groundY, w, groundY);
+        sp.pop();
+      }
+ 
+      function drawSceneProps(q, lx, rx, groundY, w, h, prog) {
+        const u = Math.min(w, h) / 420;
+        if (q.mode === 'rest') {
+          drawWayangTree(rx, groundY, u);
+          drawWayangPerson(lx, groundY, u, prog);
+        } else if (q.mode === 'protect') {
+          drawWayangChild(rx, groundY, u, prog);
+          drawWayangPerson(lx, groundY, u, prog * 0.55);
+        } else if (q.mode === 'twinTree') {
+          drawWayangTree(rx, groundY, u * 0.96);
+          drawWayangTree(lx, groundY, u * 0.86);
+        } else if (q.mode === 'forest') {
+          drawWayangTree(rx - 22 * u, groundY, u * 0.82);
+          drawWayangTree(rx + 26 * u, groundY, u * 0.88);
+          drawWayangTree(lx, groundY, u * 0.96);
+        } else if (q.mode === 'sunMoon') {
+          drawWayangMoon(rx, groundY - 125 * u, u);
+          drawWayangSun(lx, groundY - 125 * u, u);
+        } else if (q.mode === 'eye') {
+          drawWayangEyeSocket(rx, groundY - 110 * u, u);
+          drawWayangPupil(sp.lerp(lx, rx, prog), groundY - 110 * u, u);
+        } else if (q.mode === 'ear') {
+          drawWayangEarTop(rx, groundY - 115 * u, u);
+          drawWayangEarLobe(sp.lerp(lx, rx - 4 * u, prog), sp.lerp(groundY - 95 * u, groundY - 72 * u, prog), u);
+        } else if (q.mode === 'mouth') {
+          drawWayangLowerJaw(rx, groundY - 96 * u, u);
+          drawWayangUpperLip(sp.lerp(lx, rx, prog), sp.lerp(groundY - 125 * u, groundY - 114 * u, prog), u);
+        } else if (q.mode === 'mountain') {
+          drawWayangPeaks(rx, groundY, u);
+          drawWayangSidePeak(lx, groundY, u);
+        } else {
+          drawWayangRiverMain(rx, groundY, u);
+          drawWayangRiverSide(lx, groundY, u);
+        }
+      }
+ 
+      function drawWayangTree(tx, groundY, scaleU) {
+        const sway = Math.sin(sp.frameCount * 0.025) * 2.5 * scaleU;
+        sp.push();
+        sp.translate(tx, groundY);
+        sp.stroke(26, 15, 8);
+        sp.strokeCap(sp.ROUND);
+        sp.strokeWeight(12 * scaleU);
+        sp.line(0, 0, sway * 0.3, -155 * scaleU);
+        sp.strokeWeight(8 * scaleU);
+        sp.line(0, -18 * scaleU, -36 * scaleU, 0);
+        sp.line(0, -18 * scaleU, 36 * scaleU, 0);
+        sp.line(-62 * scaleU + sway * 0.5, -106 * scaleU, 64 * scaleU + sway * 0.5, -108 * scaleU);
+        sp.stroke(214, 152, 68, 175);
+        sp.strokeWeight(2.5 * scaleU);
+        sp.line(0, -15 * scaleU, sway * 0.25, -142 * scaleU);
+        sp.noStroke();
+        sp.fill(34, 20, 11, 240);
+        sp.ellipse(sway, -156 * scaleU, 158 * scaleU, 76 * scaleU);
+        sp.ellipse(-45 * scaleU + sway * 0.8, -135 * scaleU, 78 * scaleU, 46 * scaleU);
+        sp.ellipse(48 * scaleU + sway * 0.8, -136 * scaleU, 80 * scaleU, 46 * scaleU);
+        sp.fill(118, 148, 86, 165);
+        sp.ellipse(sway, -156 * scaleU, 132 * scaleU, 54 * scaleU);
+        sp.fill(218, 162, 72, 145);
+        sp.ellipse(-42 * scaleU + sway * 0.8, -135 * scaleU, 54 * scaleU, 28 * scaleU);
+        sp.ellipse(45 * scaleU + sway * 0.8, -136 * scaleU, 56 * scaleU, 28 * scaleU);
+        sp.pop();
+      }
+ 
+      function drawWayangPerson(px, groundY, scaleU, prog) {
+        const walkPhase = sp.constrain(prog / 0.78, 0, 1);
+        const restPhase = sp.constrain((prog - 0.78) / 0.22, 0, 1);
+        const stride = walkPhase < 1 ? Math.sin(prog * 34) * (1 - restPhase) : 0;
+        const bob = walkPhase < 1 ? Math.abs(Math.sin(prog * 34)) * 3.5 * scaleU * (1 - restPhase) : 0;
+        const leanAngle = sp.lerp(0.08, -0.22, restPhase);
+        const hipY = sp.lerp(-44, -36, restPhase) * scaleU - bob;
+ 
+        sp.push();
+        sp.translate(px, groundY);
+        sp.stroke(255, 235, 195, 65);
+        sp.strokeWeight(1.2);
+        sp.line(8 * scaleU, hipY - 24 * scaleU, 18 * scaleU, 12 * scaleU);
+ 
+        sp.stroke(28, 16, 8);
+        sp.strokeCap(sp.ROUND);
+        sp.strokeWeight(6.8 * scaleU);
+        const leg1FootX = sp.lerp(stride * 13, 18, restPhase) * scaleU;
+        const leg2FootX = sp.lerp(-stride * 13, 4, restPhase) * scaleU;
+        const knee1X = sp.lerp(stride * 7, 12, restPhase) * scaleU;
+        const knee1Y = sp.lerp(-22, -18, restPhase) * scaleU;
+        sp.line(0, hipY, leg2FootX, -2 * scaleU);
+        sp.line(0, hipY, knee1X, knee1Y);
+        sp.line(knee1X, knee1Y, leg1FootX, -2 * scaleU);
+ 
+        sp.push();
+        sp.translate(0, hipY);
+        sp.rotate(leanAngle);
+        const shoulderY = -36 * scaleU;
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(10.5 * scaleU);
+        sp.line(0, 0, 0, shoulderY);
+        sp.stroke(214, 78, 48, 190);
+        sp.strokeWeight(4 * scaleU);
+        sp.line(0, -4 * scaleU, 0, shoulderY + 5 * scaleU);
+        sp.noStroke();
+        sp.fill(245, 198, 95);
+        sp.circle(0, 0, 3.5 * scaleU);
+        sp.fill(28, 16, 8);
+        sp.ellipse(2 * scaleU, shoulderY - 12 * scaleU, 15 * scaleU, 17 * scaleU);
+        sp.fill(245, 226, 192, 230);
+        sp.ellipse(-5 * scaleU, shoulderY - 15 * scaleU, 9 * scaleU, 7 * scaleU);
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(5.2 * scaleU);
+        const handX = sp.lerp(stride * 12 * scaleU, 13 * scaleU, restPhase);
+        sp.line(0, shoulderY + 5 * scaleU, handX * 0.6, shoulderY + 18 * scaleU);
+        sp.line(handX * 0.6, shoulderY + 18 * scaleU, handX, -10 * scaleU);
+        sp.pop();
+        sp.pop();
+      }
+ 
+      function drawWayangChild(cx, groundY, u, prog) {
+        sp.push();
+        sp.translate(cx, groundY - prog * 18 * u);
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(5 * u);
+        sp.line(-4 * u, 0, -2 * u, -24 * u);
+        sp.line(5 * u, 0, 2 * u, -24 * u);
+        sp.strokeWeight(8 * u);
+        sp.line(0, -24 * u, 0, -44 * u);
+        sp.noStroke();
+        sp.fill(235, 165, 65);
+        sp.circle(0, -55 * u, 13 * u);
+        sp.pop();
+      }
+ 
+      function drawWayangSun(x, y, u) {
+        sp.push();
+        sp.translate(x, y);
+        sp.fill(218, 72, 42, 220);
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(3 * u);
+        sp.circle(0, 0, 56 * u);
+        sp.fill(255, 222, 130, 210);
+        sp.noStroke();
+        sp.circle(0, 0, 26 * u);
+        sp.pop();
+      }
+ 
+      function drawWayangMoon(x, y, u) {
+        sp.push();
+        sp.translate(x, y);
+        sp.fill(245, 215, 135, 230);
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(3 * u);
+        sp.arc(0, 0, 56 * u, 56 * u, -Math.PI * 0.4, Math.PI * 0.4, sp.CHORD);
+        sp.pop();
+      }
+ 
+      function drawWayangEyeSocket(x, y, u) {
+        sp.push();
+        sp.translate(x, y);
+        sp.noFill();
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(6 * u);
+        sp.arc(0, 8 * u, 110 * u, 68 * u, Math.PI * 1.1, Math.PI * 1.9);
+        sp.arc(0, -8 * u, 110 * u, 68 * u, Math.PI * 0.1, Math.PI * 0.9);
+        sp.pop();
+      }
+ 
+      function drawWayangPupil(x, y, u) {
+        sp.push();
+        sp.translate(x, y);
+        sp.fill(28, 16, 8);
+        sp.stroke(245, 198, 95);
+        sp.strokeWeight(2.5 * u);
+        sp.circle(0, 0, 32 * u);
+        sp.pop();
+      }
+ 
+      function drawWayangEarTop(x, y, u) {
+        sp.push();
+        sp.translate(x, y);
+        sp.noFill();
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(6 * u);
+        sp.arc(0, 0, 62 * u, 82 * u, -Math.PI * 0.85, Math.PI * 0.45);
+        sp.pop();
+      }
+ 
+      function drawWayangEarLobe(x, y, u) {
+        sp.push();
+        sp.translate(x, y);
+        sp.fill(218, 152, 68, 220);
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(4 * u);
+        sp.ellipse(0, 0, 28 * u, 34 * u);
+        sp.pop();
+      }
+ 
+      function drawWayangUpperLip(x, y, u) {
+        sp.push();
+        sp.translate(x, y);
+        sp.noFill();
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(6 * u);
+        sp.arc(0, 10 * u, 88 * u, 48 * u, Math.PI, Math.PI * 2);
+        sp.pop();
+      }
+ 
+      function drawWayangLowerJaw(x, y, u) {
+        sp.push();
+        sp.translate(x, y);
+        sp.noFill();
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(6 * u);
+        sp.arc(0, -10 * u, 88 * u, 48 * u, 0, Math.PI);
+        sp.pop();
+      }
+ 
+      function drawWayangPeaks(x, groundY, u) {
+        sp.push();
+        sp.translate(x, groundY);
+        sp.fill(34, 20, 11, 240);
+        sp.stroke(214, 152, 68);
+        sp.strokeWeight(2 * u);
+        sp.triangle(-28 * u, 0, 0, -138 * u, 28 * u, 0);
+        sp.triangle(16 * u, 0, 44 * u, -96 * u, 70 * u, 0);
+        sp.pop();
+      }
+ 
+      function drawWayangSidePeak(x, groundY, u) {
+        sp.push();
+        sp.translate(x, groundY);
+        sp.fill(118, 148, 86, 210);
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(3 * u);
+        sp.triangle(-26 * u, 0, 0, -94 * u, 26 * u, 0);
+        sp.pop();
+      }
+ 
+      function drawWayangRiverMain(x, groundY, u) {
+        sp.push();
+        sp.translate(x, groundY);
+        sp.noFill();
+        sp.stroke(28, 16, 8);
+        sp.strokeWeight(6 * u);
+        sp.bezier(0, -145 * u, -14 * u, -95 * u, 14 * u, -45 * u, 0, 0);
+        sp.bezier(26 * u, -145 * u, 12 * u, -95 * u, 40 * u, -45 * u, 26 * u, 0);
+        sp.pop();
+      }
+ 
+      function drawWayangRiverSide(x, groundY, u) {
+        sp.push();
+        sp.translate(x, groundY);
+        sp.noFill();
+        sp.stroke(110, 175, 195);
+        sp.strokeWeight(6 * u);
+        sp.bezier(0, -145 * u, -14 * u, -95 * u, 14 * u, -45 * u, -8 * u, 0);
+        sp.pop();
+      }
+ 
+      function drawStageEmbers(w, h) {
+        sp.noStroke();
+        embers.forEach((em) => {
+          em.y -= em.speed;
+          em.phase += 0.03;
+          if (em.y < 20) em.y = h - 30;
+          const ex = (em.x % (w - 40)) + 20 + Math.sin(em.phase) * 10;
+          sp.fill(255, 214, 128, 125);
+          sp.circle(ex, em.y, em.r);
+        });
+      }
+ 
+      function drawSealAndMeaning(q, w, h, treeX, groundY, prog) {
+        const alphaT = sp.constrain((prog - 0.72) / 0.28, 0, 1);
+        if (alphaT <= 0.01) return;
+ 
+        const scaleU = Math.min(w, h) / 420;
+        const boxX = w * 0.20;
+        const boxY = h * 0.34;
+ 
+        sp.push();
+        sp.noFill();
+        sp.stroke(255, 215, 115, 220 * alphaT);
+        sp.strokeWeight(2 * scaleU);
+        sp.line(treeX - 32 * scaleU, groundY - 72 * scaleU, treeX, groundY - 72 * scaleU);
+ 
+        sp.translate(boxX, boxY);
+        sp.fill(168, 42, 32, 230 * alphaT);
+        sp.stroke(245, 198, 115, 220 * alphaT);
+        sp.strokeWeight(2 * scaleU);
+        sp.rectMode(sp.CENTER);
+        sp.rect(0, 0, 90 * scaleU, 90 * scaleU, 10 * scaleU);
+ 
+        sp.noStroke();
+        sp.fill(255, 238, 198, 245 * alphaT);
+        sp.textFont('Noto Serif TC, Microsoft JhengHei, serif');
+        sp.textStyle(sp.BOLD);
+        sp.textAlign(sp.CENTER, sp.CENTER);
+        sp.textSize(60 * scaleU);
+        sp.text(q.char, 0, -2 * scaleU);
+ 
+        sp.fill(28, 16, 8, 210 * alphaT);
+        sp.rect(0, 62 * scaleU, 196 * scaleU, 24 * scaleU, 6 * scaleU);
+        sp.fill(255, 226, 168, 240 * alphaT);
+        sp.textSize(11 * scaleU);
+        sp.text(q.title, 0, 62 * scaleU);
+        sp.pop();
+      }
+ 
+      sp.mousePressed = () => {
+        if (sp.mouseX >= 0 && sp.mouseX <= sp.width && sp.mouseY >= 0 && sp.mouseY <= sp.height) {
+          localDragging = true;
+          StageCtrl.isDragging = true;
+          StageCtrl.completedTriggered = false;
+          MiniGameSoundFX.playPluck(392, 0.35, 'sine', 0.08);
+          updateDragFromMouse(sp.mouseX, sp.width);
+        }
+      };
+      sp.mouseDragged = () => {
+        if (localDragging) updateDragFromMouse(sp.mouseX, sp.width);
+      };
+      sp.mouseReleased = () => {
+        if (localDragging) {
+          localDragging = false;
+          StageCtrl.isDragging = false;
+          StageCtrl.targetProgress = StageCtrl.progress > 0.48 ? 1 : 0;
+        }
+      };
+ 
+      function updateDragFromMouse(mx, w) {
+        const startX = w * 0.28;
+        const endX = w * 0.57;
+        StageCtrl.progress = sp.constrain((mx - startX) / (endX - startX), 0, 1);
+      }
+    });
+  }
+ 
+  // =========================================================================
+  // 2. 自然小遊戲（原封不動保留 p5.js 互動實驗桌：藥瓶拖曳傾倒＋石碗棒槌順時針研磨 10 題）
+  // =========================================================================
+  const SCIENCE_TASKS = [
+    {
+      name: '酸鹼中和滴定',
+      grind: false,
+      solidName: '',
+      needA: 2,
+      needB: 2,
+      labelA: '稀鹽酸 HCl',
+      labelB: '氫氧化鈉 NaOH',
+      colorA: '#38bdf8',
+      colorB: '#f472b6',
+      liquidColor: '#34d399',
+      teacher: '強酸與強鹼以等莫耳濃度混合時，請分別拖曳「稀鹽酸」與「氫氧化鈉」藥瓶至燒杯上方各倒入 2 份（2:2），達到中性 pH=7！'
+    },
+    {
+      name: '碘液檢驗澱粉',
+      grind: true,
+      solidName: '塊狀乾燥澱粉',
+      needA: 2,
+      needB: 1,
+      labelA: '蒸餾水',
+      labelB: '碘液指示劑',
+      colorA: '#7dd3fc',
+      colorB: '#b45309',
+      liquidColor: '#312e81',
+      teacher: '請先將左側「塊狀乾燥澱粉」拖進石碗，握住棒槌「順時針繞圈研磨」成細粉後倒入燒杯，再拖曳藥瓶倒入 2 份蒸餾水與 1 份碘液，會呈藍黑色！'
+    },
+    {
+      name: '小蘇打與醋酸產氣',
+      grind: true,
+      solidName: '結塊碳酸氫鈉',
+      needA: 1,
+      needB: 3,
+      labelA: '純水稀釋液',
+      labelB: '食用白醋',
+      colorA: '#bae6fd',
+      colorB: '#fde047',
+      liquidColor: '#38bdf8',
+      teacher: '先將結塊小蘇打拖入石碗順時針研磨成粉並倒入燒杯，再依 1:3 比例（純水 1 份、白醋 3 份）傾倒藥瓶，會平穩釋放二氧化碳氣泡！'
+    },
+    {
+      name: '石蕊指示劑變色',
+      grind: false,
+      solidName: '',
+      needA: 3,
+      needB: 1,
+      labelA: '檸檬酸溶液',
+      labelB: '紫色石蕊液',
+      colorA: '#fef08a',
+      colorB: '#a855f7',
+      liquidColor: '#f43f5e',
+      teacher: '酸性水溶液富含氫離子（H⁺），能使石蕊指示劑由紫轉紅。請拖曳藥瓶倒入 3 份檸檬酸與 1 份石蕊液。'
+    },
+    {
+      name: '硫酸銅晶體溶解',
+      grind: true,
+      solidName: '粗顆粒五水合硫酸銅',
+      needA: 3,
+      needB: 1,
+      labelA: '溫蒸餾水',
+      labelB: '助溶稀酸',
+      colorA: '#67e8f9',
+      colorB: '#cbd5e1',
+      liquidColor: '#0284c7',
+      teacher: '粗晶體溶解極慢，務必先拖入石碗順時針磨成藍色細粉倒入燒杯，再倒入 3 份溫蒸餾水與 1 份助溶稀酸，形成湛藍溶液！'
+    },
+    {
+      name: '雙氧水催化分解',
+      grind: false,
+      solidName: '',
+      needA: 3,
+      needB: 1,
+      labelA: '過氧化氫溶液',
+      labelB: '二氧化錳懸浮液',
+      colorA: '#e0f2fe',
+      colorB: '#64748b',
+      liquidColor: '#a7f3d0',
+      teacher: '二氧化錳作為催化劑能加速雙氧水分解出氧氣。請拖曳藥瓶嚴格按 3:1 比例傾倒，催化劑過多會瞬間沸騰爆炸！'
+    },
+    {
+      name: '澄清石灰水配製',
+      grind: true,
+      solidName: '生石灰塊 CaO',
+      needA: 3,
+      needB: 1,
+      labelA: '冷純水',
+      labelB: '過濾助劑',
+      colorA: '#93c5fd',
+      colorB: '#e2e8f0',
+      liquidColor: '#f1f5f9',
+      teacher: '氧化鈣遇水放熱，請先將生石灰塊拖入石碗順時針磨成細粉倒入燒杯，再倒入 3 份冷純水與 1 份過濾助劑配製澄清石灰水。'
+    },
+    {
+      name: '酚酞遇鹼顯色實驗',
+      grind: false,
+      solidName: '',
+      needA: 3,
+      needB: 2,
+      labelA: '稀氨水 NH₃(aq)',
+      labelB: '酚酞指示劑',
+      colorA: '#a5f3fc',
+      colorB: '#fbcfe8',
+      liquidColor: '#ec4899',
+      teacher: '無色酚酞在鹼性環境下會轉變為鮮豔桃紅色。請拖曳藥瓶倒入 3 份稀氨水與 2 份酚酞指示劑。'
+    },
+    {
+      name: '碳酸鈣與稀鹽酸反應',
+      grind: true,
+      solidName: '大理石碎塊 CaCO₃',
+      needA: 1,
+      needB: 3,
+      labelA: '緩衝水',
+      labelB: '稀鹽酸 HCl',
+      colorA: '#bae6fd',
+      colorB: '#6ee7b7',
+      liquidColor: '#67e8f9',
+      teacher: '大理石主要成分為碳酸鈣，先拖入石碗順時針磨成粉末並倒入燒杯，再加入 1 份緩衝水與 3 份稀鹽酸穩定產氣！'
+    },
+    {
+      name: '醋酸鈉緩衝溶液調配',
+      grind: false,
+      solidName: '',
+      needA: 2,
+      needB: 3,
+      labelA: '弱酸 CH₃COOH',
+      labelB: '共軛鹼 CH₃COONa',
+      colorA: '#fde68a',
+      colorB: '#99f6e4',
+      liquidColor: '#fbbf24',
+      teacher: '弱酸與其共軛鹼鹽類以 2:3 混合可組成緩衝溶液，抵抗外加少量酸鹼造成的 pH 值劇烈波動。'
+    }
+  ];
+ 
+  function renderScienceLabGame(body) {
+    cleanupModalP5();
+    let idx = 0;
+ 
+    const LabState = {
+      valA: 0,
+      valB: 0,
+      herbStage: 'tray',
+      clockwiseDeg: 0,
+      isBoom: false,
+      boomTimer: 0,
+      statusMsg: '直接拖曳藥瓶至燒杯上方傾斜倒入藥劑；有藥材時先拖入石碗並順時針旋轉棒槌研磨！'
+    };
+ 
+    function resetLabVars(keepIndex = true) {
+      if (!keepIndex) idx = 0;
+      const t = SCIENCE_TASKS[idx];
+      LabState.valA = 0;
+      LabState.valB = 0;
+      LabState.herbStage = t.grind ? 'tray' : 'inBeaker';
+      LabState.clockwiseDeg = 0;
+      LabState.isBoom = false;
+      LabState.boomTimer = 0;
+      LabState.statusMsg = t.grind
+        ? `請先將「${t.solidName}」拖入石碗，順時針旋轉棒槌研磨成細粉後倒入燒杯！`
+        : `請拖曳「${t.labelA}」與「${t.labelB}」藥瓶至中央燒杯上方傾斜倒入！`;
+      syncLabUI();
+    }
+ 
+    function syncLabUI() {
+      const t = SCIENCE_TASKS[idx];
+      const titleEl = document.getElementById('sc-title');
+      if (!titleEl) return;
+      titleEl.textContent = `🧪 第 ${idx + 1} / 10 題：${t.name}`;
+      document.getElementById('sc-teacher-text').textContent = t.teacher;
+      document.getElementById('sc-req-badge').innerHTML = `目標配比：<strong>${t.labelA} ${t.needA} 份</strong> ＋ <strong>${t.labelB} ${t.needB} 份</strong>${t.grind ? ` ＋ <strong>${t.solidName}細粉</strong>` : ''}`;
+      document.getElementById('sc-cur-badge').textContent = `目前燒杯：A ${LabState.valA} 份 / B ${LabState.valB} 份${t.grind ? ` / 粉末：${LabState.herbStage === 'inBeaker' ? '已加入' : '未加入'}` : ''}`;
+      const statusEl = document.getElementById('sc-status');
+      statusEl.textContent = LabState.statusMsg;
+      statusEl.style.color = LabState.isBoom ? '#fb7185' : '#99f6e4';
+      document.getElementById('sc-cleared-count').textContent = `${subjectSubCleared.science.size} / 10`;
+    }
+ 
+    body.innerHTML = `
+      <div id="sc-root" class="lab-grid">
+        <div class="lab-panel" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-bottom:1px solid rgba(148,163,184,0.3); padding-bottom:8px;">
+            <div>
+              <span style="font-size:0.74rem; padding:2px 8px; border-radius:6px; background:rgba(20,184,166,0.2); color:#5eead4;">全手勢拖曳・無拉桿實操</span>
+              <h3 id="sc-title" style="margin:4px 0 0; font-size:1.1rem; color:#99f6e4;"></h3>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button id="sc-prev" class="subj-close-btn">◀ 上一題</button>
+              <button id="sc-clear-beaker" class="subj-close-btn">🔄 清空重配</button>
+              <button id="sc-next" class="subj-close-btn">下一題 ▶</button>
+            </div>
+          </div>
+ 
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; font-size:0.8rem; background:rgba(15,23,42,0.9); border:1px solid #334155; border-radius:10px; padding:7px 12px; color:#fde68a;">
+            <span id="sc-req-badge"></span>
+            <span id="sc-cur-badge" style="color:#5eead4; font-weight:bold;"></span>
+          </div>
+ 
+          <div id="science-canvas-wrap" style="position:relative; width:100%; aspect-ratio:16/10; min-height:275px; max-height:380px; border-radius:14px; overflow:hidden; border:1px solid rgba(20,184,166,0.45); background:#1e1712;"></div>
+ 
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px;">
+            <button id="sc-mix" style="padding:9px 20px; border-radius:999px; background:linear-gradient(90deg,#2dd4bf,#34d399); color:#042f2e; font-weight:bold; font-size:0.9rem; border:none; cursor:pointer;">
+              ⚗️ 搖勻燒杯開始反應
+            </button>
+            <span id="sc-status" style="font-size:0.86rem; font-weight:bold; flex:1; color:#99f6e4;"></span>
+          </div>
+        </div>
+ 
+        <aside class="lab-panel" style="background:linear-gradient(180deg, rgba(19,78,74,0.65), rgba(15,23,42,0.9)); display:flex; flex-direction:column; justify-content:space-between; gap:12px;">
+          <div>
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+              <div style="width:46px; height:46px; border-radius:14px; background:rgba(20,184,166,0.2); border:1px solid rgba(94,234,212,0.4); display:flex; align-items:center; justify-content:center; font-size:1.8rem;">
+                👩‍🔬
+              </div>
+              <div>
+                <h4 style="margin:0; font-size:1.05rem; color:#99f6e4;">自然科老師現場講解</h4>
+                <span style="font-size:0.75rem; color:#5eead4;">拖曳藥瓶傾倒・順時針轉動棒槌研磨</span>
+              </div>
+            </div>
+            <div id="sc-teacher-text" style="border-radius:12px; background:rgba(0,0,0,0.42); border:1px solid rgba(20,184,166,0.3); padding:12px; font-size:0.88rem; line-height:1.55; color:#f1f5f9;"></div>
+          </div>
+ 
+          <div style="display:flex; flex-direction:column; gap:8px; font-size:0.78rem;">
+            <div style="border-radius:12px; background:rgba(245,158,11,0.16); border:1px solid rgba(251,191,36,0.4); padding:10px; color:#fde68a; line-height:1.45;">
+              <div><strong>1️⃣ 研磨步驟：</strong>若左側托盤有藥材，先拖入<strong>石碗</strong>，再按住<strong>棒槌</strong>以石碗為中心<strong>順時針畫圓</strong>研磨成細粉，最後把細粉拖入燒杯。</div>
+              <div style="margin-top:4px;"><strong>2️⃣ 傾倒藥劑：</strong>按住右側<strong>藥瓶 A 或 B</strong> 拖到中央燒杯上方，瓶身會自動傾斜並流出藥液（每次停留傾倒 +1 份）。</div>
+            </div>
+            <div style="border-radius:10px; background:rgba(0,0,0,0.45); padding:9px 12px; color:#cbd5e1; display:flex; justify-content:space-between; align-items:center;">
+              <span>已通過實驗關卡：</span>
+              <strong id="sc-cleared-count" style="color:#5eead4; font-size:0.9rem;">0 / 10</strong>
+            </div>
+          </div>
+        </aside>
+      </div>
+    `;
+ 
+    resetLabVars(true);
+ 
+    document.getElementById('sc-prev').onclick = () => {
+      idx = (idx - 1 + SCIENCE_TASKS.length) % SCIENCE_TASKS.length;
+      resetLabVars(true);
+    };
+    document.getElementById('sc-next').onclick = () => {
+      idx = (idx + 1) % SCIENCE_TASKS.length;
+      resetLabVars(true);
+    };
+    document.getElementById('sc-clear-beaker').onclick = () => {
+      resetLabVars(true);
+      MiniGameSoundFX.playPluck(320, 0.25, 'sine', 0.08);
+    };
+ 
+    document.getElementById('sc-mix').onclick = () => {
+      const t = SCIENCE_TASKS[idx];
+      const root = document.getElementById('sc-root');
+      if (t.grind && LabState.herbStage !== 'inBeaker') {
+        LabState.isBoom = true;
+        LabState.boomTimer = 55;
+        MiniGameSoundFX.playExplosion();
+        LabState.statusMsg = `💥 轟隆！未將「${t.solidName}」在石碗研磨成粉並倒入燒杯，反應劇烈爆炸！已重置實驗台。`;
+        showMiniToast('未完成石碗研磨並倒入粉末，發生爆炸！', 'error');
+        root.classList.remove('boom-shake');
+        void root.offsetWidth;
+        root.classList.add('boom-shake');
+        LabState.valA = 0;
+        LabState.valB = 0;
+        LabState.herbStage = 'tray';
+        LabState.clockwiseDeg = 0;
+        syncLabUI();
+        return;
+      }
+      if (LabState.valA === t.needA && LabState.valB === t.needB) {
+        LabState.isBoom = false;
+        subjectSubCleared.science.add(idx);
+        if (subjectSubCleared.science.size === SCIENCE_TASKS.length) {
+          subjectCleared.science = true;
+        }
+        refreshSubjectQuickBar();
+        MiniGameSoundFX.playCompleteChord();
+        LabState.statusMsg = `🎉 配比精準（${LabState.valA}:${LabState.valB}）！燒杯反應穩定完成！`;
+        showMiniToast(`實驗成功：${t.name}（${subjectSubCleared.science.size}/10）`, 'success');
+        syncLabUI();
+      } else {
+        LabState.isBoom = true;
+        LabState.boomTimer = 55;
+        MiniGameSoundFX.playExplosion();
+        LabState.statusMsg = `💥 轟隆！藥劑比例錯誤（應為 ${t.needA}:${t.needB}），燒杯冒煙爆炸並已清空！`;
+        showMiniToast('藥劑比例不符，發生爆炸！', 'error');
+        root.classList.remove('boom-shake');
+        void root.offsetWidth;
+        root.classList.add('boom-shake');
+        LabState.valA = 0;
+        LabState.valB = 0;
+        if (t.grind) {
+          LabState.herbStage = 'tray';
+          LabState.clockwiseDeg = 0;
+        }
+        syncLabUI();
+      }
+    };
+ 
+    activeModalP5 = new p5((sp) => {
+      let dragTarget = null;
+      let dragX = 0;
+      let dragY = 0;
+      let pourTimerA = 0;
+      let pourTimerB = 0;
+      let lastAngle = null;
+      let particles = [];
+ 
+      sp.setup = () => {
+        const wrap = document.getElementById('science-canvas-wrap');
+        const cnv = sp.createCanvas(wrap.clientWidth || 680, wrap.clientHeight || 360);
+        cnv.parent('science-canvas-wrap');
+        sp.pixelDensity(Math.min(2, window.devicePixelRatio || 1));
+      };
+ 
+      sp.windowResized = () => {
+        const wrap = document.getElementById('science-canvas-wrap');
+        if (wrap && wrap.clientWidth > 10) {
+          sp.resizeCanvas(wrap.clientWidth, wrap.clientHeight);
+        }
+      };
+ 
+      function getLayout(w, h) {
+        return {
+          tableY: h * 0.74,
+          trayPos: { x: w * 0.11, y: h * 0.68 },
+          mortarPos: { x: w * 0.27, y: h * 0.69 },
+          beakerPos: { x: w * 0.54, y: h * 0.66 },
+          bottleAPos: { x: w * 0.76, y: h * 0.67 },
+          bottleBPos: { x: w * 0.90, y: h * 0.67 },
+        };
+      }
+ 
+      function spawnParticles(x, y, col, count = 8, upward = false) {
+        for (let i = 0; i < count; i++) {
+          particles.push({
+            x: x + (Math.random() - 0.5) * 18,
+            y: y + (Math.random() - 0.5) * 10,
+            vx: (Math.random() - 0.5) * 2.4,
+            vy: upward ? -1.2 - Math.random() * 2.5 : (Math.random() - 0.5) * 2,
+            r: 3 + Math.random() * 4.5,
+            alpha: 230,
+            col
+          });
+        }
+      }
+ 
+      sp.draw = () => {
+        const w = sp.width;
+        const h = sp.height;
+        const L = getLayout(w, h);
+        const t = SCIENCE_TASKS[idx];
+ 
+        sp.background('#1b222c');
+        sp.noStroke();
+        sp.fill(30, 41, 59, 180);
+        sp.rect(w * 0.05, h * 0.08, w * 0.9, h * 0.55, 14);
+ 
+        const ctx = sp.drawingContext;
+        const woodGrad = ctx.createLinearGradient(0, L.tableY - 18, 0, h);
+        woodGrad.addColorStop(0, '#6b4423');
+        woodGrad.addColorStop(0.2, '#4a2e16');
+        woodGrad.addColorStop(1, '#29180a');
+        ctx.fillStyle = woodGrad;
+        ctx.fillRect(0, L.tableY - 18, w, h - (L.tableY - 18));
+ 
+        sp.stroke('#a16207');
+        sp.strokeWeight(2);
+        sp.line(0, L.tableY - 18, w, L.tableY - 18);
+ 
+        drawStoneMortar(L.mortarPos.x, L.mortarPos.y, t);
+ 
+        if (t.grind) {
+          drawHerbTrayAndItem(L, t);
+          drawPestle(L, t);
+        }
+ 
+        drawCentralBeaker(L.beakerPos.x, L.beakerPos.y, t);
+ 
+        drawReagentBottle('bottleA', L.bottleAPos, L.beakerPos, t.labelA, t.colorA, LabState.valA);
+        drawReagentBottle('bottleB', L.bottleBPos, L.beakerPos, t.labelB, t.colorB, LabState.valB);
+ 
+        if (LabState.boomTimer > 0) {
+          LabState.boomTimer--;
+          if (LabState.boomTimer % 3 === 0) {
+            spawnParticles(L.beakerPos.x, L.beakerPos.y - 45, '#64748b', 5, true);
+            spawnParticles(L.beakerPos.x, L.beakerPos.y - 35, '#f97316', 3, true);
+          }
+        }
+        updateAndDrawParticles();
+      };
+ 
+      function drawStoneMortar(mx, my, t) {
+        sp.push();
+        sp.translate(mx, my);
+        sp.noStroke();
+        sp.fill(0, 0, 0, 90);
+        sp.ellipse(0, 26, 108, 22);
+ 
+        sp.fill('#64748b');
+        sp.stroke('#334155');
+        sp.strokeWeight(3);
+        sp.arc(0, -6, 98, 66, 0, Math.PI, sp.CHORD);
+        sp.fill('#334155');
+        sp.ellipse(0, -6, 98, 22);
+ 
+        if (t.grind && LabState.herbStage === 'inBowl') {
+          sp.fill('#d97706');
+          sp.noStroke();
+          sp.ellipse(-8, -5, 22, 14);
+          sp.ellipse(10, -4, 20, 13);
+          sp.ellipse(0, -7, 18, 12);
+        } else if (t.grind && LabState.herbStage === 'powder') {
+          sp.fill('#fef08a');
+          sp.noStroke();
+          sp.ellipse(0, -5, 64, 14);
+        }
+ 
+        if (t.grind && (LabState.herbStage === 'inBowl' || LabState.herbStage === 'powder')) {
+          const ratio = sp.constrain(LabState.clockwiseDeg / 720, 0, 1);
+          sp.noFill();
+          sp.stroke('rgba(253, 224, 71, 0.25)');
+          sp.strokeWeight(5);
+          sp.arc(0, -42, 74, 74, 0, Math.PI * 2);
+ 
+          sp.stroke(ratio >= 1 ? '#34d399' : '#facc15');
+          sp.arc(0, -42, 74, 74, -Math.PI / 2, -Math.PI / 2 + ratio * Math.PI * 2);
+ 
+          sp.noStroke();
+          sp.fill('#fef9c3');
+          sp.textAlign(sp.CENTER, sp.CENTER);
+          sp.textSize(11);
+          sp.text(
+            ratio >= 1 ? '✔ 細粉完成！拖石碗入燒杯' : `順時針轉棒槌 ${Math.round(ratio * 100)}%`,
+            0,
+            -88
+          );
+        }
+ 
+        sp.noStroke();
+        sp.fill('#cbd5e1');
+        sp.textAlign(sp.CENTER, sp.CENTER);
+        sp.textSize(12);
+        sp.text('石碗（研缽）', 0, 42);
+        sp.pop();
+      }
+ 
+      function drawHerbTrayAndItem(L, t) {
+        sp.push();
+        sp.translate(L.trayPos.x, L.trayPos.y + 14);
+        sp.fill('#78350f');
+        sp.stroke('#b45309');
+        sp.strokeWeight(2);
+        sp.ellipse(0, 0, 74, 20);
+        sp.noStroke();
+        sp.fill('#fde68a');
+        sp.textAlign(sp.CENTER, sp.CENTER);
+        sp.textSize(11);
+        sp.text(t.solidName, 0, 26);
+        sp.pop();
+ 
+        if (LabState.herbStage === 'tray') {
+          const hx = dragTarget === 'herb' ? dragX : L.trayPos.x;
+          const hy = dragTarget === 'herb' ? dragY : L.trayPos.y + 4;
+          sp.push();
+          sp.translate(hx, hy);
+          sp.fill('#d97706');
+          sp.stroke('#fef3c7');
+          sp.strokeWeight(2);
+          sp.beginShape();
+          sp.vertex(-16, 4);
+          sp.vertex(-10, -12);
+          sp.vertex(8, -14);
+          sp.vertex(17, 2);
+          sp.vertex(4, 10);
+          sp.endShape(sp.CLOSE);
+          sp.noStroke();
+          sp.fill('#fffbeb');
+          sp.textAlign(sp.CENTER, sp.CENTER);
+          sp.textSize(10);
+          sp.text('拖入石碗', 0, -24);
+          sp.pop();
+        }
+ 
+        if (LabState.herbStage === 'powder') {
+          const px = dragTarget === 'powderBowl' ? dragX : L.mortarPos.x;
+          const py = dragTarget === 'powderBowl' ? dragY : L.mortarPos.y - 12;
+          sp.push();
+          sp.translate(px, py);
+          sp.fill('rgba(254, 240, 138, 0.92)');
+          sp.stroke('#f59e0b');
+          sp.strokeWeight(2);
+          sp.ellipse(0, 0, 52, 18);
+          sp.noStroke();
+          sp.fill('#451a03');
+          sp.textAlign(sp.CENTER, sp.CENTER);
+          sp.textSize(10);
+          sp.text('細粉(拖入燒杯)', 0, 0);
+          sp.pop();
+        }
+      }
+ 
+      function drawPestle(L, t) {
+        const restX = L.mortarPos.x + 34;
+        const restY = L.mortarPos.y - 26;
+        const px = dragTarget === 'pestle' ? dragX : restX;
+        const py = dragTarget === 'pestle' ? dragY : restY;
+        const angleToBowl = Math.atan2(L.mortarPos.y - 6 - py, L.mortarPos.x - px);
+ 
+        sp.push();
+        sp.translate(px, py);
+        sp.rotate(dragTarget === 'pestle' ? angleToBowl - Math.PI / 2 : -0.45);
+        sp.fill('#cbd5e1');
+        sp.stroke('#475569');
+        sp.strokeWeight(2.5);
+        sp.rectMode(sp.CENTER);
+        sp.rect(0, -18, 12, 54, 6);
+        sp.fill('#94a3b8');
+        sp.ellipse(0, 12, 20, 24);
+        sp.pop();
+ 
+        if (LabState.herbStage === 'inBowl' && dragTarget !== 'pestle') {
+          sp.push();
+          sp.fill('#fde047');
+          sp.noStroke();
+          sp.textAlign(sp.CENTER, sp.CENTER);
+          sp.textSize(11);
+          sp.text('↻ 按住棒槌順時針畫圓', restX + 12, restY - 46);
+          sp.pop();
+        }
+      }
+ 
+      function drawCentralBeaker(bx, by, t) {
+        const bw = 96;
+        const bh = 122;
+        const totalUnits = LabState.valA + LabState.valB;
+        const fillRatio = sp.constrain(totalUnits / 7, 0, 0.92);
+ 
+        sp.push();
+        sp.translate(bx, by);
+        sp.noStroke();
+        sp.fill(0, 0, 0, 95);
+        sp.ellipse(0, 14, bw + 18, 22);
+ 
+        if (fillRatio > 0.01) {
+          const lh = bh * fillRatio;
+          sp.fill(LabState.isBoom ? '#ef4444' : t.liquidColor);
+          sp.noStroke();
+          sp.rect(-bw / 2 + 4, -lh + 6, bw - 8, lh - 6, 0, 0, 12, 12);
+          sp.fill(255, 255, 255, 75);
+          sp.ellipse(0, -lh + 6, bw - 8, 10);
+        }
+ 
+        if (t.grind && LabState.herbStage === 'inBeaker') {
+          sp.fill('#fef08a');
+          sp.noStroke();
+          sp.ellipse(0, 3, bw - 18, 10);
+        }
+ 
+        sp.noFill();
+        sp.stroke('rgba(226, 232, 240, 0.9)');
+        sp.strokeWeight(3.5);
+        sp.beginShape();
+        sp.vertex(-bw / 2 - 5, -bh);
+        sp.vertex(-bw / 2, -bh + 8);
+        sp.vertex(-bw / 2, 0);
+        sp.quadraticVertex(-bw / 2, 10, -bw / 2 + 12, 10);
+        sp.vertex(bw / 2 - 12, 10);
+        sp.quadraticVertex(bw / 2, 10, bw / 2, 0);
+        sp.vertex(bw / 2, -bh + 8);
+        sp.vertex(bw / 2 + 5, -bh);
+        sp.endShape();
+ 
+        sp.stroke('rgba(255, 255, 255, 0.55)');
+        sp.strokeWeight(1.5);
+        for (let i = 1; i <= 5; i++) {
+          const ky = -i * (bh / 6);
+          sp.line(-bw / 2 + 8, ky, -bw / 2 + (i % 2 === 0 ? 22 : 15), ky);
+        }
+ 
+        sp.noStroke();
+        sp.fill('#e2e8f0');
+        sp.textAlign(sp.CENTER, sp.CENTER);
+        sp.textSize(12);
+        sp.text('中央反應燒杯', 0, 28);
+        sp.pop();
+      }
+ 
+      function drawReagentBottle(key, homePos, beakerPos, label, colorHex, pouredCount) {
+        const isDragging = dragTarget === key;
+        const bx = isDragging ? dragX : homePos.x;
+        const by = isDragging ? dragY : homePos.y;
+ 
+        const distToBeakerTop = sp.dist(bx, by, beakerPos.x + 38, beakerPos.y - 125);
+        const isPouring = isDragging && distToBeakerTop < 78;
+        const tiltAngle = isPouring ? -1.18 : 0;
+ 
+        if (isPouring) {
+          const mouthX = bx - 36;
+          const mouthY = by - 10;
+          const streamTargetY = beakerPos.y - 12;
+ 
+          sp.push();
+          sp.stroke(colorHex);
+          sp.strokeWeight(6 + Math.sin(sp.frameCount * 0.4) * 1.5);
+          sp.noFill();
+          sp.bezier(
+            mouthX,
+            mouthY,
+            mouthX - 18,
+            mouthY + 25,
+            beakerPos.x + 6,
+            streamTargetY - 45,
+            beakerPos.x,
+            streamTargetY
+          );
+          sp.pop();
+ 
+          if (key === 'bottleA') {
+            pourTimerA += sp.deltaTime / 1000;
+            if (pourTimerA >= 0.45 && LabState.valA < 6) {
+              pourTimerA = 0;
+              LabState.valA += 1;
+              LabState.isBoom = false;
+              MiniGameSoundFX.playPluck(420 + LabState.valA * 35, 0.25, 'sine', 0.1);
+              spawnParticles(beakerPos.x, beakerPos.y - 25, colorHex, 6, true);
+              syncLabUI();
+            }
+          } else {
+            pourTimerB += sp.deltaTime / 1000;
+            if (pourTimerB >= 0.45 && LabState.valB < 6) {
+              pourTimerB = 0;
+              LabState.valB += 1;
+              LabState.isBoom = false;
+              MiniGameSoundFX.playPluck(520 + LabState.valB * 35, 0.25, 'sine', 0.1);
+              spawnParticles(beakerPos.x, beakerPos.y - 25, colorHex, 6, true);
+              syncLabUI();
+            }
+          }
+        } else {
+          if (key === 'bottleA') pourTimerA = 0;
+          else pourTimerB = 0;
+        }
+ 
+        sp.push();
+        sp.translate(bx, by);
+        sp.rotate(tiltAngle);
+ 
+        const remainRatio = sp.constrain((6 - pouredCount) / 6, 0.15, 0.85);
+        sp.noStroke();
+        sp.fill(colorHex);
+        sp.rect(-18, 12 - 58 * remainRatio, 36, 58 * remainRatio, 4);
+ 
+        sp.noFill();
+        sp.stroke('#e2e8f0');
+        sp.strokeWeight(2.5);
+        sp.rect(-19, -46, 38, 58, 7);
+        sp.rect(-8, -60, 16, 14, 3);
+ 
+        sp.fill('#fffbeb');
+        sp.noStroke();
+        sp.rect(-15, -26, 30, 22, 3);
+        sp.fill('#1e293b');
+        sp.textAlign(sp.CENTER, sp.CENTER);
+        sp.textSize(9);
+        sp.text(key === 'bottleA' ? '藥劑A' : '藥劑B', 0, -15);
+        sp.pop();
+ 
+        if (!isDragging) {
+          sp.push();
+          sp.fill('#f8fafc');
+          sp.noStroke();
+          sp.textAlign(sp.CENTER, sp.CENTER);
+          sp.textSize(11);
+          sp.text(label, homePos.x, homePos.y + 30);
+          sp.fill('#5eead4');
+          sp.text(`已倒 ${pouredCount} 份`, homePos.x, homePos.y + 45);
+          sp.pop();
+        }
+      }
+ 
+      function updateAndDrawParticles() {
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx;
+          pt.y += pt.vy;
+          pt.alpha -= 5;
+          if (pt.alpha <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          sp.noStroke();
+          const c = sp.color(pt.col);
+          c.setAlpha(pt.alpha);
+          sp.fill(c);
+          sp.circle(pt.x, pt.y, pt.r);
+        }
+      }
+ 
+      sp.mousePressed = () => {
+        if (sp.mouseX < 0 || sp.mouseX > sp.width || sp.mouseY < 0 || sp.mouseY > sp.height) return;
+        const L = getLayout(sp.width, sp.height);
+        const t = SCIENCE_TASKS[idx];
+ 
+        if (sp.dist(sp.mouseX, sp.mouseY, L.bottleAPos.x, L.bottleAPos.y - 18) < 38) {
+          dragTarget = 'bottleA';
+          dragX = sp.mouseX;
+          dragY = sp.mouseY;
+          return;
+        }
+        if (sp.dist(sp.mouseX, sp.mouseY, L.bottleBPos.x, L.bottleBPos.y - 18) < 38) {
+          dragTarget = 'bottleB';
+          dragX = sp.mouseX;
+          dragY = sp.mouseY;
+          return;
+        }
+ 
+        if (t.grind) {
+          if (sp.dist(sp.mouseX, sp.mouseY, L.mortarPos.x + 34, L.mortarPos.y - 26) < 42) {
+            dragTarget = 'pestle';
+            dragX = sp.mouseX;
+            dragY = sp.mouseY;
+            lastAngle = Math.atan2(sp.mouseY - (L.mortarPos.y - 6), sp.mouseX - L.mortarPos.x);
+            return;
+          }
+          if (LabState.herbStage === 'tray' && sp.dist(sp.mouseX, sp.mouseY, L.trayPos.x, L.trayPos.y + 4) < 38) {
+            dragTarget = 'herb';
+            dragX = sp.mouseX;
+            dragY = sp.mouseY;
+            return;
+          }
+          if (LabState.herbStage === 'powder' && sp.dist(sp.mouseX, sp.mouseY, L.mortarPos.x, L.mortarPos.y - 8) < 46) {
+            dragTarget = 'powderBowl';
+            dragX = sp.mouseX;
+            dragY = sp.mouseY;
+            return;
+          }
+        }
+      };
+ 
+      sp.mouseDragged = () => {
+        if (!dragTarget) return;
+        dragX = sp.mouseX;
+        dragY = sp.mouseY;
+ 
+        if (dragTarget === 'pestle') {
+          const L = getLayout(sp.width, sp.height);
+          const curAngle = Math.atan2(sp.mouseY - (L.mortarPos.y - 6), sp.mouseX - L.mortarPos.x);
+          if (lastAngle !== null) {
+            let delta = curAngle - lastAngle;
+            if (delta > Math.PI) delta -= Math.PI * 2;
+            if (delta < -Math.PI) delta += Math.PI * 2;
+ 
+            if (delta > 0 && LabState.herbStage === 'inBowl') {
+              LabState.clockwiseDeg += (delta * 180) / Math.PI;
+              if (Math.random() < 0.35) {
+                spawnParticles(L.mortarPos.x, L.mortarPos.y - 10, '#fde047', 2, true);
+                MiniGameSoundFX.playGrind();
+              }
+              if (LabState.clockwiseDeg >= 720) {
+                LabState.herbStage = 'powder';
+                LabState.statusMsg = '✅ 已順時針研磨成細粉！請把石碗內的細粉拖進中央燒杯。';
+                showMiniToast('石碗研磨完成！請拖入細粉至燒杯', 'success');
+                syncLabUI();
+              }
+            }
+          }
+          lastAngle = curAngle;
+        }
+      };
+ 
+      sp.mouseReleased = () => {
+        if (!dragTarget) return;
+        const L = getLayout(sp.width, sp.height);
+ 
+        if (dragTarget === 'herb') {
+          if (sp.dist(dragX, dragY, L.mortarPos.x, L.mortarPos.y - 8) < 62) {
+            LabState.herbStage = 'inBowl';
+            LabState.clockwiseDeg = 0;
+            MiniGameSoundFX.playPluck(360, 0.25, 'triangle', 0.1);
+            LabState.statusMsg = '🥣 藥材已放入石碗！請按住棒槌繞石碗「順時針旋轉」研磨成粉。';
+            syncLabUI();
+          }
+        } else if (dragTarget === 'powderBowl') {
+          if (sp.dist(dragX, dragY, L.beakerPos.x, L.beakerPos.y - 60) < 75) {
+            LabState.herbStage = 'inBeaker';
+            MiniGameSoundFX.playPluck(480, 0.3, 'triangle', 0.12);
+            spawnParticles(L.beakerPos.x, L.beakerPos.y - 20, '#fef08a', 10, true);
+            LabState.statusMsg = '✨ 細粉已倒入燒杯！請繼續拖曳藥瓶 A、B 倒入正確比例。';
+            syncLabUI();
+          }
+        }
+ 
+        dragTarget = null;
+        lastAngle = null;
+      };
+    });
+  }
+ 
+  // =========================================================================
+  // 3. 社會小遊戲（原封不動保留 Equal Earth 世界大陸板塊拼圖與地理人文問答 10 地塊）
+  // =========================================================================
+  const SOCIAL_TILES = [
+    {
+      id: 'na',
+      name: '北美洲板塊',
+      subLabel: '加拿大・美國・墨西哥',
+      color: '#f472b6',
+      stroke: '#9d174d',
+      cx: 225,
+      cy: 155,
+      path: 'M 95,88 L 165,68 L 270,58 L 315,78 L 295,125 L 278,162 L 245,198 L 222,226 L 198,215 L 182,185 L 152,155 L 118,125 Z',
+      q: '北美洲（加拿大與美國交界）的五大湖群，主要是由哪一種地質作用侵蝕形成？',
+      opts: ['冰河作用', '火山噴發作用', '珊瑚礁隆起'],
+      ans: 0
+    },
+    {
+      id: 'gl',
+      name: '格陵蘭島板塊',
+      subLabel: '北大西洋・丹麥屬地',
+      color: '#fb7185',
+      stroke: '#881337',
+      cx: 375,
+      cy: 68,
+      path: 'M 332,46 L 415,44 L 424,72 L 385,96 L 352,88 Z',
+      q: '位於北美洲東北方的格陵蘭島，擁有哪一項世界地理之最？',
+      opts: ['世界面積最大的島嶼', '世界人口最稠密的島嶼', '世界海拔最高的島嶼'],
+      ans: 0
+    },
+    {
+      id: 'sa',
+      name: '南美洲板塊',
+      subLabel: '巴西・阿根廷・祕魯',
+      color: '#e11d48',
+      stroke: '#881337',
+      cx: 315,
+      cy: 315,
+      path: 'M 255,242 L 318,244 L 368,282 L 362,332 L 325,382 L 298,424 L 284,418 L 282,355 L 252,292 Z',
+      q: '南美洲巴西境內的亞馬遜盆地，因擁有全球最大面積的哪種景觀而被譽為「地球之肺」？',
+      opts: ['熱帶雨林', '溫帶針葉林', '副極地苔原'],
+      ans: 0
+    },
+    {
+      id: 'eu',
+      name: '歐洲大陸板塊',
+      subLabel: '西歐・北歐・中歐諸國',
+      color: '#3b82f6',
+      stroke: '#1e3a8a',
+      cx: 500,
+      cy: 118,
+      path: 'M 442,148 L 456,112 L 485,68 L 538,66 L 555,105 L 552,148 L 512,158 L 468,156 Z',
+      q: '西歐沿海終年受盛行西風與北大西洋暖流調節，形成何種典型氣候？',
+      opts: ['溫帶海洋性氣候', '熱帶季風氣候', '副極地大陸性氣候'],
+      ans: 0
+    },
+    {
+      id: 'af',
+      name: '非洲大陸板塊',
+      subLabel: '撒哈拉・埃及・東非・南非',
+      color: '#65a30d',
+      stroke: '#365314',
+      cx: 515,
+      cy: 265,
+      path: 'M 445,182 L 518,176 L 564,194 L 592,238 L 575,296 L 542,356 L 514,364 L 494,306 L 442,256 L 434,214 Z',
+      q: '橫跨非洲東北部並孕育古埃及文明的世界最長河流是哪一條？',
+      opts: ['尼羅河', '剛果河', '多瑙河'],
+      ans: 0
+    },
+    {
+      id: 'ru',
+      name: '俄羅斯北亞板塊',
+      subLabel: '歐亞大陸北部・西伯利亞',
+      color: '#facc15',
+      stroke: '#854d0e',
+      cx: 695,
+      cy: 92,
+      path: 'M 556,66 L 735,62 L 882,78 L 875,112 L 775,118 L 655,115 L 556,112 Z',
+      q: '橫跨歐亞兩洲北部、國土面積居世界第一的國家是？',
+      opts: ['俄羅斯', '哈薩克', '蒙古'],
+      ans: 0
+    },
+    {
+      id: 'cn',
+      name: '東亞大陸板塊',
+      subLabel: '中國・蒙古・朝鮮半島',
+      color: '#f97316',
+      stroke: '#9a3412',
+      cx: 730,
+      cy: 168,
+      path: 'M 635,122 L 782,118 L 818,154 L 795,204 L 725,212 L 665,188 Z',
+      q: '東亞長江中下游平原素有「魚米之鄉」美譽，最主要的糧食作物為何？',
+      opts: ['水稻', '黑麥', '可可'],
+      ans: 0
+    },
+    {
+      id: 'in',
+      name: '南亞與中南半島板塊',
+      subLabel: '印度・西亞・東南亞',
+      color: '#fb923c',
+      stroke: '#9a3412',
+      cx: 665,
+      cy: 215,
+      path: 'M 565,158 L 642,155 L 682,195 L 705,246 L 675,248 L 646,208 L 598,205 Z',
+      q: '南亞印度半島夏季盛行哪一方向的季風，從印度洋帶來豐沛雨量？',
+      opts: ['西南季風', '東北季風', '西北季風'],
+      ans: 0
+    },
+    {
+      id: 'au',
+      name: '澳大利亞大洋洲板塊',
+      subLabel: '澳洲・紐西蘭・大堡礁',
+      color: '#d8b4fe',
+      stroke: '#6b21a8',
+      cx: 825,
+      cy: 335,
+      path: 'M 772,302 L 845,296 L 875,336 L 856,374 L 786,368 L 766,336 Z',
+      q: '位於澳大利亞東北外海的大堡礁，是由哪一種海洋生物骨骼堆積而成？',
+      opts: ['珊瑚蟲', '企鵝', '海豹'],
+      ans: 0
+    },
+    {
+      id: 'aq',
+      name: '南極洲大陸板塊',
+      subLabel: '南極圈・冰原大陸',
+      color: '#f1f5f9',
+      stroke: '#475569',
+      cx: 500,
+      cy: 462,
+      path: 'M 215,448 L 785,448 L 818,476 L 182,476 Z',
+      q: '下列關於世界第五大洲「南極洲」的地理人文特徵，何者正確？',
+      opts: ['唯一沒有常住原住民的大洲', '人口密度居世界之冠', '全年高溫多雨'],
+      ans: 0
+    }
+  ];
+ 
+  function renderSocialPuzzleGame(body) {
+    cleanupModalP5();
+    const scatterOrder = [...SOCIAL_TILES].sort(() => Math.random() - 0.5);
+    const scatterAngles = {};
+    SOCIAL_TILES.forEach((t, i) => {
+      scatterAngles[t.id] = ((i * 7) % 11 - 5) * 3.2;
+    });
+ 
+    let pendingTile = null;
+    let bouncedId = null;
+ 
+    function draw() {
+      const solvedCount = subjectSubCleared.social.size;
+      const leftPieces = scatterOrder.slice(0, 3).filter((t) => !subjectSubCleared.social.has(t.id));
+      const rightPieces = scatterOrder.slice(3, 6).filter((t) => !subjectSubCleared.social.has(t.id));
+      const bottomPieces = scatterOrder.slice(6).filter((t) => !subjectSubCleared.social.has(t.id));
+ 
+      const makePieceHTML = (t) => {
+        const rot = scatterAngles[t.id] || 0;
+        const isBounced = bouncedId === t.id;
+        const vx = Math.max(0, t.cx - 115);
+        const vy = Math.max(0, t.cy - 85);
+        const vw = t.id === 'aq' ? 660 : 230;
+        const vh = t.id === 'aq' ? 75 : 175;
+ 
+        return `
+          <div draggable="true" data-piece="${t.id}"
+            style="transform: rotate(${rot}deg);"
+            class="atlas-piece ${isBounced ? 'bounce-back' : ''}">
+            <svg viewBox="${t.id === 'aq' ? '170 435 660 55' : `${vx} ${vy} ${vw} ${vh}`}" style="width:78px; height:42px; overflow:visible;">
+              <path d="${t.path}" fill="${t.color}" stroke="${t.stroke}" stroke-width="5" stroke-linejoin="round" />
+            </svg>
+            <span>${t.name}</span>
+          </div>
+        `;
+      };
+ 
+      body.innerHTML = `
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+          <div>
+            <b style="font-size:1.05rem; color:#fde68a;">🌍 Equal Earth 世界大陸板塊拼圖（已嵌入 ${solvedCount} / 10 個板塊）</b>
+            <div style="font-size:0.78rem; color:#d6d3d1; margin-top:2px;">
+              將四周與下方散落的「大陸板塊形狀拼圖」拖曳至世界地圖對應的大陸輪廓凹槽，答對地理人文題即可鑲嵌！
+            </div>
+          </div>
+          <button id="so-reset" class="subj-close-btn">↻ 打亂重拼</button>
+        </div>
+ 
+        <div class="atlas-layout">
+          <div class="atlas-side-tray">
+            ${leftPieces.length ? leftPieces.map(makePieceHTML).join('') : '<span style="font-size:0.75rem; opacity:0.6;">左側已清空</span>'}
+          </div>
+ 
+          <div class="atlas-map-frame">
+            <svg id="equal-earth-svg" viewBox="0 0 1000 500" style="width:100%; height:100%;">
+              <defs>
+                <radialGradient id="oceanGrad" cx="50%" cy="48%" r="55%">
+                  <stop offset="0%" stop-color="#e0f2fe" />
+                  <stop offset="70%" stop-color="#bae6fd" />
+                  <stop offset="100%" stop-color="#7dd3fc" />
+                </radialGradient>
+                <clipPath id="equalEarthClip">
+                  <path d="M 160,30 L 840,30 C 975,140 975,360 840,470 L 160,470 C 25,360 25,140 160,30 Z" />
+                </clipPath>
+              </defs>
+ 
+              <path d="M 160,30 L 840,30 C 975,140 975,360 840,470 L 160,470 C 25,360 25,140 160,30 Z"
+                fill="url(#oceanGrad)" stroke="#334155" stroke-width="3" />
+ 
+              <g clip-path="url(#equalEarthClip)">
+                <line x1="20" y1="250" x2="980" y2="250" stroke="#0284c7" stroke-opacity="0.35" stroke-width="1.5" />
+                <line x1="35" y1="155" x2="965" y2="155" stroke="#0284c7" stroke-opacity="0.25" stroke-dasharray="5,5" />
+                <line x1="35" y1="345" x2="965" y2="345" stroke="#0284c7" stroke-opacity="0.25" stroke-dasharray="5,5" />
+                <line x1="500" y1="25" x2="500" y2="475" stroke="#0284c7" stroke-opacity="0.35" stroke-width="1.5" />
+                <line x1="330" y1="25" x2="330" y2="475" stroke="#0284c7" stroke-opacity="0.22" stroke-dasharray="5,5" />
+                <line x1="670" y1="25" x2="670" y2="475" stroke="#0284c7" stroke-opacity="0.22" stroke-dasharray="5,5" />
+ 
+                <text x="115" y="215" fill="#0369a1" opacity="0.55" font-size="18" font-weight="700">太</text>
+                <text x="128" y="248" fill="#0369a1" opacity="0.55" font-size="18" font-weight="700">平</text>
+                <text x="142" y="280" fill="#0369a1" opacity="0.55" font-size="18" font-weight="700">洋</text>
+ 
+                <text x="385" y="190" fill="#0369a1" opacity="0.55" font-size="18" font-weight="700">大</text>
+                <text x="405" y="232" fill="#0369a1" opacity="0.55" font-size="18" font-weight="700">西</text>
+                <text x="422" y="274" fill="#0369a1" opacity="0.55" font-size="18" font-weight="700">洋</text>
+ 
+                <text x="645" y="295" fill="#0369a1" opacity="0.55" font-size="17" font-weight="700">印 度 洋</text>
+                <text x="890" y="215" fill="#0369a1" opacity="0.55" font-size="17" font-weight="700">太</text>
+                <text x="882" y="248" fill="#0369a1" opacity="0.55" font-size="17" font-weight="700">平</text>
+                <text x="872" y="280" fill="#0369a1" opacity="0.55" font-size="17" font-weight="700">洋</text>
+ 
+                <path d="M 832,148 L 842,135 L 846,155 Z" fill="#fde047" stroke="#854d0e" stroke-width="1" />
+                <ellipse cx="812" cy="188" rx="4" ry="8" fill="#fb923c" stroke="#9a3412" stroke-width="1" />
+ 
+                ${SOCIAL_TILES.map((t) => {
+                  const isSolved = subjectSubCleared.social.has(t.id);
+                  return `
+                    <g data-slot="${t.id}" style="cursor:pointer;">
+                      <path d="${t.path}"
+                        fill="${isSolved ? t.color : 'rgba(148, 163, 184, 0.36)'}"
+                        stroke="${isSolved ? t.stroke : '#475569'}"
+                        stroke-width="${isSolved ? '2.5' : '2'}"
+                        stroke-dasharray="${isSolved ? 'none' : '5,4'}"
+                        stroke-linejoin="round" />
+                      <text x="${t.cx}" y="${t.cy}"
+                        text-anchor="middle" dominant-baseline="middle"
+                        font-size="${t.id === 'aq' ? '13' : '11.5'}"
+                        font-weight="800"
+                        fill="${isSolved ? '#0f172a' : '#334155'}">
+                        ${isSolved ? t.name.replace('板塊', '') : '？'}
+                      </text>
+                    </g>
+                  `;
+                }).join('')}
+              </g>
+            </svg>
+          </div>
+ 
+          <div class="atlas-side-tray">
+            ${rightPieces.length ? rightPieces.map(makePieceHTML).join('') : '<span style="font-size:0.75rem; opacity:0.6;">右側已清空</span>'}
+          </div>
+        </div>
+ 
+        <div class="atlas-bottom-tray">
+          ${
+            solvedCount === SOCIAL_TILES.length
+              ? '<span style="color:#6ee7b7; font-weight:bold; font-size:0.95rem;">🎉 恭喜完成全部 10 個世界大陸板塊拼圖與地理人文挑戰！</span>'
+              : (bottomPieces.length ? bottomPieces.map(makePieceHTML).join('') : '<span style="font-size:0.8rem; color:#fde68a;">請將左右兩側剩餘大陸板塊拖入地圖！</span>')
+          }
+        </div>
+ 
+        <div id="so-quiz-card" style="display:${pendingTile ? 'block' : 'none'}; border-radius:14px; background:#1c1917; border:2px solid #fbbf24; padding:12px 16px;"></div>
+      `;
+ 
+      body.querySelectorAll('[data-piece]').forEach((pieceEl) => {
+        pieceEl.ondragstart = (e) => {
+          e.dataTransfer.setData('text/plain', pieceEl.dataset.piece);
+        };
+      });
+ 
+      body.querySelectorAll('[data-slot]').forEach((slotEl) => {
+        slotEl.ondragover = (e) => e.preventDefault();
+        slotEl.ondrop = (e) => {
+          e.preventDefault();
+          const dragId = e.dataTransfer.getData('text/plain');
+          const targetId = slotEl.dataset.slot;
+          if (subjectSubCleared.social.has(targetId)) return;
+ 
+          if (dragId !== targetId) {
+            bouncedId = dragId;
+            MiniGameSoundFX.playBounce();
+            showMiniToast('板塊位置不符喔！拼圖已彈回原處，請對照大陸形狀再試一次。', 'error');
+            draw();
+            setTimeout(() => {
+              bouncedId = null;
+              draw();
+            }, 420);
+            return;
+          }
+ 
+          pendingTile = SOCIAL_TILES.find((item) => item.id === dragId);
+          MiniGameSoundFX.playPluck(440, 0.35, 'triangle', 0.12);
+          renderQuizModal();
+        };
+      });
+ 
+      function renderQuizModal() {
+        const card = document.getElementById('so-quiz-card');
+        if (!pendingTile) return;
+        card.style.display = 'block';
+        card.innerHTML = `
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:6px; margin-bottom:6px;">
+            <span style="font-size:0.76rem; padding:2px 10px; border-radius:999px; background:rgba(245,158,11,0.2); color:#fcd34d; border:1px solid rgba(251,191,36,0.4);">
+              ${pendingTile.name}（${pendingTile.subLabel}）
+            </span>
+            <span style="font-size:0.76rem; color:#a8a29e;">答對即可將此大陸板塊鑲嵌至世界地圖</span>
+          </div>
+          <div style="font-size:0.95rem; font-weight:bold; color:#fef3c7; margin-bottom:10px;">❓ ${pendingTile.q}</div>
+          <div id="so-opts" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+        `;
+ 
+        const optsWrap = document.getElementById('so-opts');
+        pendingTile.opts.forEach((optText, i) => {
+          const btn = document.createElement('button');
+          btn.textContent = `${['A', 'B', 'C'][i]}. ${optText}`;
+          btn.style.cssText = 'padding:7px 16px; border-radius:10px; background:#fbbf24; color:#1c1917; font-weight:bold; font-size:0.86rem; border:none; cursor:pointer;';
+          btn.onclick = () => {
+            if (i === pendingTile.ans) {
+              subjectSubCleared.social.add(pendingTile.id);
+              if (subjectSubCleared.social.size === SOCIAL_TILES.length) {
+                subjectCleared.social = true;
+              }
+              refreshSubjectQuickBar();
+              MiniGameSoundFX.playCompleteChord();
+              showMiniToast(`答對了！「${pendingTile.name}」已嵌入世界地圖（${subjectSubCleared.social.size}/10）`, 'success');
+              pendingTile = null;
+              draw();
+            } else {
+              bouncedId = pendingTile.id;
+              MiniGameSoundFX.playBounce();
+              showMiniToast('答錯了！板塊拼圖彈回原處，請再試一次。', 'error');
+              pendingTile = null;
+              draw();
+              setTimeout(() => {
+                bouncedId = null;
+                draw();
+              }, 420);
+            }
+          };
+          optsWrap.appendChild(btn);
+        });
+      }
+ 
+      document.getElementById('so-reset').onclick = () => {
+        subjectSubCleared.social.clear();
+        subjectCleared.social = false;
+        refreshSubjectQuickBar();
+        pendingTile = null;
+        draw();
+      };
+    }
+ 
+    draw();
+  }
+ 
+  // =========================================================================
+  // 4 & 5. 數學與英文多樣化小遊戲（保持原樣，不使用 alert）
+  // =========================================================================
+  function renderMathGame(body) {
+    cleanupModalP5();
+    const qs = [
+      { q: '三角形內角和是幾度？', opts: ['90°', '180°', '360°'], ans: 1 },
+      { q: '12 × 8 ＋ 4 ＝ ？', opts: ['96', '100', '104'], ans: 1 },
+      { q: '直角三角形兩股 3、4，斜邊為？', opts: ['5', '6', '7'], ans: 0 },
+    ];
+    let i = 0;
+    body.innerHTML = `<div id="m-wrap" style="text-align:center; padding:16px;"></div>`;
+    const renderQ = () => {
+      const cur = qs[i];
+      document.getElementById('m-wrap').innerHTML = `<h3>📐 數學第 ${i + 1}/${qs.length} 題：${cur.q}</h3>`;
+      cur.opts.forEach((op, idx) => {
+        const b = document.createElement('button');
+        b.textContent = op;
+        b.style.cssText = 'margin:8px; padding:12px 22px; border-radius:12px; font-weight:bold; cursor:pointer;';
+        b.onclick = () => {
+          if (idx === cur.ans) {
+            playCardBeepSound();
+            if (i < qs.length - 1) { i++; renderQ(); }
+            else {
+              subjectCleared.math = true;
+              refreshSubjectQuickBar();
+              showMiniToast('🎉 數學樓通關！', 'success');
+              document.getElementById('m-wrap').innerHTML = '<h3>🎉 數學樓全數通關！</h3>';
+            }
+          } else {
+            playExplosionSound();
+            showMiniToast('算錯囉，再算一次！', 'error');
+          }
+        };
+        document.getElementById('m-wrap').appendChild(b);
+      });
+    };
+    renderQ();
+  }
+ 
+  function renderEnglishGame(body) {
+    cleanupModalP5();
+    const target = 'CAMPUS';
+    let guess = '';
+    body.innerHTML = `
+      <div style="text-align:center; padding:16px;">
+        <h3>🔤 拼出校園單字（提示：大學校園）</h3>
+        <div id="e-disp" style="font-size:2rem; letter-spacing:0.25em; margin:14px;">______</div>
+        <div id="e-pool"></div>
+      </div>`;
+    const pool = document.getElementById('e-pool');
+    'CAMPUS'.split('').sort(() => Math.random() - 0.5).forEach((ch) => {
+      const b = document.createElement('button');
+      b.textContent = ch;
+      b.style.cssText = 'width:52px; height:52px; margin:6px; font-size:1.3rem; font-weight:bold; cursor:pointer;';
+      b.onclick = () => {
+        b.disabled = true;
+        guess += ch;
+        document.getElementById('e-disp').textContent = guess;
+        if (guess === target) {
+          playCardBeepSound();
+          subjectCleared.english = true;
+          refreshSubjectQuickBar();
+          showMiniToast('🎉 Excellent！英文樓通關！', 'success');
+        }
+      };
+      pool.appendChild(b);
+    });
+  }
+ 
+  function openSubjectMiniGame(subjectKey) {
+    const meta = SUBJECT_META[subjectKey];
+    if (!meta) return;
+    isSubjectModalOpen = true;
+    const box = document.getElementById('subject-modal-box');
+    box.className = meta.theme;
+    document.getElementById('subj-modal-title').textContent = `${meta.icon} ${meta.label}・${meta.gameName}`;
+    document.getElementById('subj-modal-sub').textContent = '完成所有關卡後左上角科目標籤會亮起綠燈';
+    const body = document.getElementById('subject-body');
+    subjectModalOverlay.style.display = 'flex';
+    if (subjectKey === 'chinese') renderChinesePuppetGame(body);
+    else if (subjectKey === 'science') renderScienceLabGame(body);
+    else if (subjectKey === 'social') renderSocialPuzzleGame(body);
+    else if (subjectKey === 'math') renderMathGame(body);
+    else renderEnglishGame(body);
+  }
+ 
+  // =========================================================================
+  // 開場與主迴圈
+  // =========================================================================
+document.body.appendChild(subjectQuickBar);
+const cv=document.getElementById('w'),main=cv.getContext('2d'),dlg=document.getElementById('dlg'),skip=document.getElementById('skip');let g=main,W,H;
+function size(){W=cv.width=innerWidth;H=cv.height=innerHeight}onresize=size;size();
+const S=3,snap=v=>Math.round(v/S)*S,sprites={};
+function px(x,y,w,h,c){g.fillStyle=c;g.fillRect(snap(x),snap(y),Math.max(S,snap(w)),Math.max(S,snap(h)))}
+function T(t,x,y,s=18,c='#4a3558'){
+ if(/^\p{Extended_Pictographic}\uFE0F?$/u.test(t)){let m=sprites[t];if(!m){m=sprites[t]=document.createElement('canvas');m.width=m.height=20;const k=m.getContext('2d');k.font='16px sans-serif';k.textAlign='center';k.fillText(t,10,16)}g.imageSmoothingEnabled=false;g.drawImage(m,x-s*.62,y-s,s*1.25,s*1.25);return}
+ g.font=s+'px "Cubic 11",DotGothic16,monospace';g.textAlign='center';g.fillStyle=c;g.fillText(t,x,y)}
+function O(x,y,r,c,ry=r){for(let d=-ry;d<ry;d+=S){const h=r*Math.sqrt(Math.max(0,1-((d+S/2)/ry)**2));px(x-h,y+d,h*2,S,c)}}
+function R(x,y,w,h,c,r=18){const n=r?Math.min(9,snap(h/4)):0;px(x+n,y,w-n*2,h,c);if(n)px(x,y+n,w,h-n*2,c)}
+function chibi(x,y,hair,shirt,walk=0){const s=Math.sin(walk)*6;O(x,y+2,20,'#0002',7);O(x-8,y-2+Math.max(0,s),7,'#4a3558');O(x+8,y-2+Math.max(0,-s),7,'#4a3558');R(x-15,y-28,30,26,shirt,12);O(x,y-47,25,hair);O(x,y-42,21,'#ffe0c7',18);O(x,y-58,20,hair,10);[-8,8].forEach(d=>{O(x+d,y-43,3.5,'#2d2038',performance.now()%3000<120?1:5);O(x+d+1,y-45,1.2,'#fff');O(x+d*1.8,y-34,4,'#ff9aa9',3)})}
+function fairy(x,y,t){const f=Math.abs(Math.sin(t/90));O(x-14,y-6,14*f+4,'#bff2ffcc',9);O(x+14,y-6,14*f+4,'#bff2ffcc',9);O(x,y,26,'#fff6a855');O(x,y+7,7,'#ff9fbd',11);O(x,y-7,10,'#ffe0c7');O(x-4,y-7,1.8,'#333');O(x+4,y-7,1.8,'#333');T('✦',x+20,y+18+Math.sin(t/200)*5,14,'#ffd23f')}
+ 
+// 網遊式對話
+const ME=['熬夜的你','#4b3566','#6f86b5'],FY=['小精靈 露露'];let talk=null;
+function portrait(i,who){const c=dlg.querySelectorAll('canvas')[i];g=c.getContext('2d');g.clearRect(0,0,200,220);g.save();g.translate(100,215);g.scale(2.8,2.8);who===FY?(g.scale(1.5,1.5),fairy(0,-28,0)):chibi(0,0,who[1],who[2]);g.restore();g=main}
+function say(npc,lines,then){talk={npc,lines,then,i:0,at:performance.now()};dlg.style.display='flex';keys.clear();target=null;line()}
+function line(){const [who,text]=talk.lines[talk.i],me=who===0,cs=dlg.querySelectorAll('canvas');portrait(0,talk.npc);portrait(1,ME);cs[0].className=me?'off':'';cs[1].className=me?'':'off';dlg.querySelector('b').textContent=me?ME[0]:talk.npc[0];talk.text=text;talk.at=performance.now()}
+function next(){if(!talk)return;if((performance.now()-talk.at)/35<talk.text.length){talk.at=0;return}if(++talk.i<talk.lines.length)return line();const f=talk.then;talk=null;dlg.style.display='none';f&&f()}
+document.getElementById('txt').onclick=next;
+ 
+// 大校園
+const B=[['chinese','國文樓',500,420,'#e8877a','📜'],['math','數學樓',1200,330,'#7fb6ee','📐'],['english','英文樓',1900,420,'#8fd694','🔤'],['science','自然樓',600,1150,'#6fd3c8','🧪'],['social','社會樓',1800,1150,'#f4a66a','🌍']];
+const N=[['陳老師','#6b4a3a','#ff8fab',1050,620,'國文樓在西北邊，皮影靠在一起就能合字喔。'],['小安','#3d3350','#7ec8e3',600,640,'噴水池旁的鴨子最喜歡聽我背九九乘法。'],['小美','#c9774c','#c3a6ff',750,1280,'自然實驗要看清楚比例，不然會爆炸！'],['阿哲','#2f4858','#ffb86b',1650,1280,'社會樓的大陸拼圖要拖到虛線裡。'],['福利社阿姨','#555','#8fd694',1500,760,'同學加油！打完五科再來吃雞蛋糕。'],['校長','#ddd','#4a6',1200,480,'歡迎來到淡江！祝你早日回家。']];
+const P={x:1200,y:900},keys=new Set();let target=null,cam={x:0,y:0},mode='title',t0=performance.now();
+let showMap=false;
+const hash=(i,j)=>Math.abs((i*73856093)^(j*19349663))%97;
+const onPath=(x,y)=>(y>670&&y<770&&x>220)||(x>1150&&x<1250&&y>370&&y<1480)||(y>1220&&y<1320&&x>420&&x<1960);
+function crystal(x,y,t,lit){O(x,y,22,'#8d8577',9);if(lit)O(x,y-28,34+Math.sin(t/200)*4,'#7ff5ee44');[[0,44],[-13,26],[13,30]].forEach(([d,h])=>{for(let k=0;k<h;k+=3)px(x+d-Math.min(9,(h-k)/2),y-k-4,Math.min(18,h-k),3,lit?(k>h/2?'#e6fffd':'#54e0d8'):'#8a93a6')})}
+function world(t){
+ cam.x=Math.max(0,Math.min(2400-W,P.x-W/2));cam.y=Math.max(0,Math.min(1600-H,P.y-H/2));g.save();g.translate(-Math.round(cam.x),-Math.round(cam.y));
+ for(let i=cam.x/48|0;i*48<cam.x+W;i++)for(let j=cam.y/48|0;j*48<cam.y+H;j++){const x=i*48,y=j*48,h=hash(i,j);
+  if(x<144){px(x,y,48,48,'#4fc3c9');px(x+((t/60+h)%30),y+h%40,18,3,'#d9fbf5')}
+  else if(x<288){px(x,y,48,48,'#f7dc9a');px(x+h%40,y+h*7%40,6,3,'#dcb873');if(x<192)px(x+Math.sin(t/500+j)*6,y,9,48,'#eafff8')}
+  else if(onPath(x+24,y+24)){px(x,y,48,48,'#9c9275');px(x+3,y+3,42,42,h%3?'#ddd3ae':'#cfc49c');px(x+6,y+6,33,3,'#f1e9c9')}
+  else{px(x,y,48,48,h%2?'#9ccc5a':'#93c454');if(h%4===0){px(x+12,y+18,3,9,'#5f9a3c');px(x+18,y+15,3,12,'#5f9a3c')}if(h%19===0){px(x+30,y+30,9,9,h%2?'#ffd6e4':'#fff');px(x+33,y+33,3,3,'#f5b400')}}}
+ // 海邊碼頭與帆船
+ for(let i=0;i<8;i++)px(30+i*27,960,24,100,'#a8713f');[30,120,210].forEach(x=>px(x,1050,15,45,'#6e4525'));
+ R(20,1300,220,60,'#8a5530');px(125,1180,9,125,'#6e4525');for(let k=0;k<90;k+=6)px(137,1190+k,k*.9,6,'#fff4d6');T('🛢️',225,1000,36);T('⭐',250,1180,30);
+ // 水晶洞穴
+ O(2230,150,190,'#59606b',130);O(2230,180,130,'#1c2233',100);[[2170,230],[2240,190],[2310,240]].forEach(([x,y])=>crystal(x,y,t,true));T('🕷️',2200+Math.sin(t/900)*30,260,34);
+ // 噴水池與能量路徑
+ B.forEach(([k,n,x,y])=>{if(!subjectCleared[k])return;for(let i=0;i<40;i++){const a=(i/40+t/5000)%1;px(x+(1200-x)*a+Math.sin(a*12+t/300)*14,y+170+(860-y-170)*a,6,6,i%2?'#e6fffd':'#54e0d8')}});
+ O(1200,900,110,'#8d8577',66);O(1200,895,90,'#5fd0d8',52);px(1194,790,12,105,'#8a5a3b');const all=Object.values(subjectCleared).filter(Boolean).length;O(1200,780,22+all*7,'#ffe27a55');R(1180,758,40,42,'#ffcf4d',9);
+ R(1380,780,240,70,'#fff4d6');for(let i=0;i<6;i++)R(1380+i*40,760,40,35,i%2?'#e96f5f':'#fff',9);T('雞蛋糕福利社',1500,825,20);
+ for(let i=0;i<110;i++){const x=(i*397)%2030+320,y=(i*733)%1500+60;if(onPath(x,y)||B.some(b=>Math.abs(x-b[2])<200&&Math.abs(y-b[3])<200)||Math.abs(x-1200)<200||(x>2000&&y<360))continue;
+  if(i%3){px(x-6,y,12,30,'#8a5a3b');O(x,y-9,33,'#3f7f3a');O(x-6,y-15,24,i%5?'#5da845':'#ffb0c8')}else if(i%2){O(x,y,24,'#8d8577',18);O(x-6,y-6,12,'#b9b2a2',8)}else{O(x,y,27,'#4f9440',18);px(x-9,y-9,9,6,'#86c763')}}
+ for(let i=0;i<12;i++)T(i%3?'🦋':'🐦',(t/12+i*260)%2400,150+(i*97)%1300+Math.sin(t/200+i)*25,24);
+ ['🐈','🐕','🐇','🦊'].forEach((a,i)=>T(a,800+i*300+Math.sin(t/1200+i)*120,[610,830,1400,560][i],38));
+ for(let i=0;i<8;i++)chibi((t/(14+i)+i*310)%2000+320,i%2?740:1280,'#5a3b4f',['#f7a','#7bd','#fc6','#9c7'][i%4],t/90+i);
+ // 石造遺跡風教學樓
+ B.forEach(([k,n,x,y,c,ic])=>{const ok=subjectCleared[k];for(let s=0;s<3;s++)px(x-60-s*18,y+100+s*12,120+s*36,12,s%2?'#cfc49c':'#e6dcb8');
+  px(x-140,y-80,280,180,'#8d8577');for(let r=0;r<6;r++)for(let q=0;q<7;q++)px(x-137+q*40,y-77+r*30,37,27,(q+r)%3?'#d8cfae':'#c5ba95');
+  for(let s=0;s<8;s++)px(x-165+s*15,y-86-s*9,330-s*30,9,s%2?c:'#8a5670');
+  R(x-36,y+18,72,82,'#6e4525',18);for(let q=-18;q<=18;q+=18)px(x+q,y+27,3,73,'#a8713f');O(x+18,y+66,6,'#ffd66b');
+  [-105,105].forEach(d=>crystal(x+d,y+100,t,ok));T(ic,x,y-105+Math.sin(t/300+x)*6,52);R(x-70,y-50,140,39,'#6e4525',9);T(n+(ok?' ✔':''),x,y-23,24,'#fff4d6')});
+ N.forEach((n,i)=>{const[name,hair,shirt,x,y,line]=n;chibi(x,y-Math.abs(Math.sin(t/300+i))*4,hair,shirt);
+  if(Math.hypot(P.x-x,P.y-y)<150){const s=line.slice(0,14)+'…';R(x-135,y-135,270,45,'#6e4525',9);R(x-132,y-132,264,39,'#fff8e1',9);T(s,x,y-106,17)}else T(name,x,y-82,17)});
+}
+function minimap(){if(!showMap||mode!=='play')return;const x=W-260,y=H-260,k=.1;px(x-6,y-6,252,172,'#6e4525');px(x,y,240,160,'#93c454');px(x,y,15,160,'#4fc3c9');B.forEach(b=>px(x+b[2]*k-12,y+b[3]*k-9,24,18,subjectCleared[b[0]]?'#54e0d8':b[4]));px(x+P.x*k-4,y+P.y*k-4,9,9,'#e23')}
+function intro(e){
+ g.fillStyle='#1d1a33';g.fillRect(0,0,W,H);const s=Math.min(W/800,H/600);g.save();g.translate(W/2,H/2);g.scale(s,s);
+ R(-300,-240,600,380,'#555a75');R(-280,-222,560,344,'#10172a',8);
+ const code=['function setup() {','  createCanvas(800, 600);','}','function draw() {','  player.study(allNight);','  if (energy <= 0) {','    // 好睏……再改一個 bug','  }','}'].join('\n').slice(0,e/28|0).split('\n');
+ code.forEach((l,i)=>{g.font='20px monospace';g.textAlign='left';g.fillStyle=i%2?'#8ee6a0':'#9fd0ff';g.fillText(l,-255,-180+i*30)});
+ T(['23:00','01:30','03:45','05:59'][Math.min(3,e/2200|0)],230,-190,22,'#ffd66b');R(-240,185,480,90,'#3a3f5c');for(let i=0;i<30;i++)R(-220+(i%10)*45,198+(i/10|0)*24,36,18,'#aab',4);
+ [-90,90].forEach((x,i)=>O(x,240+(e<6500?Math.sin(e/70+i*3)*10:30),42,'#ffe0c7',55));T('☕',320,200,70);g.restore();
+ const lid=e<5500?0:e<6300?Math.sin((e-5500)/800*3.14)*.3:Math.min(.5,(e-6800)/4000);if(lid>0){g.fillStyle='#000';g.fillRect(0,0,W,H*lid);g.fillRect(0,H*(1-lid),W,H*lid+1)}
+ if(e>9000){g.fillStyle='#000';g.fillRect(0,0,W,H);T(e<10500?'嗶………（心跳停了）':'……咦？好亮……',W/2,H/2,28,'#fff')}
+ if(e>12000)wake();
+}
+function wake(){mode='wake';t0=performance.now();skip.style.display='none';say(FY,[[1,'醒醒！你熬通宵寫程式，猝死掉進 2D 世界啦！'],[0,'什麼？！我的作業還沒交……'],[1,'別怕。完成國文、數學、英文、自然、社會五科任務，就能離開這裡。'],[1,'用方向鍵或點地板走路，走到大門進教室，點人物可以聊天。出發吧！']],()=>mode='play')}
+function end(e){
+ world(performance.now());g.restore();const x=P.x-cam.x,y=P.y-cam.y-Math.max(0,e-2000)**2/22000;
+ if(e>800)[-1,1].forEach(d=>{const f=1+Math.sin(e/110)*.2;for(let i=0;i<4;i++)O(x+d*(30+i*16),y-40-i*9+i*i*3,(30-i*4)*f,'#fff',13)});
+ chibi(x,y,ME[1],ME[2]);fairy(x+80,y-90,e);for(let i=0;i<40;i++)T('✨',(i*173)%W,(i*97+e/5)%H,18);
+ if(e>6500){g.fillStyle=`rgba(255,255,255,${Math.min(1,(e-6500)/1200)})`;g.fillRect(0,0,W,H)}
+ if(e>8000){T('你在書桌前醒來了！作業也存好了 🎓',W/2,H/2,Math.min(28,W/20));T('五科全破・Happy Ending',W/2,H/2+50,22,'#d65280')}
+}
+let entering=null;
+function loop(t){
+ const e=t-t0;subjectQuickBar.style.display=mode==='play'?'':'none';
+ if(mode==='title'){world(t);g.restore()}else if(mode==='intro')intro(e);else if(mode==='end')end(e);else{
+  if(mode==='play'&&!talk&&!entering&&!isSubjectModalOpen){let dx=(keys.has('d')||keys.has('arrowright'))-(keys.has('a')||keys.has('arrowleft')),dy=(keys.has('s')||keys.has('arrowdown'))-(keys.has('w')||keys.has('arrowup'));
+   if(dx||dy)target=null;else if(target){dx=target.x-P.x;dy=target.y-P.y;if(Math.hypot(dx,dy)<7){target=null;dx=dy=0}}
+   const l=Math.hypot(dx,dy);P.moving=l>0;if(l){P.x=Math.max(30,Math.min(2370,P.x+dx/l*6));P.y=Math.max(90,Math.min(1570,P.y+dy/l*6))}
+   const b=B.find(b=>Math.abs(P.x-b[2])<35&&Math.abs(P.y-b[3]-105)<28);if(b){entering={b,t};target=null}
+   if(Object.values(subjectCleared).every(Boolean)){mode='bye';say(FY,[[1,'五科任務全部完成！你太厲害了！'],[0,'我可以回家了嗎？'],[1,'當然，送你一對翅膀，飛吧！']],()=>{mode='end';t0=performance.now()})}}
+  world(t);const q=entering?Math.min(1,(t-entering.t)/900):0;chibi(P.x-cam.x+cam.x,P.y-q*25,ME[1],ME[2],P.moving?t/80:0);fairy(P.x+55,P.y-80+Math.sin(t/300)*8,t);g.restore();
+  if(entering){g.fillStyle='#ff9fbd';g.beginPath();g.rect(0,0,W,H);g.arc(P.x-cam.x,P.y-cam.y-30,Math.max(1,(1-q)*Math.hypot(W,H)),0,7,true);g.fill();if(q===1){const b=entering.b;entering=null;P.y=b[3]+160;keys.clear();openSubjectMiniGame(b[0])}}
+  minimap();hud.style.display=mode==='play'&&!talk&&!isSubjectModalOpen?'':'none';crys.textContent='💎 水晶 '+Object.values(subjectCleared).filter(Boolean).length+'/5';
+  if(talk)dlg.querySelector('span').textContent=talk.text.slice(0,(t-talk.at)/35)}
+ requestAnimationFrame(loop)}
+cv.onpointerdown=e=>{if(mode!=='play'||talk)return;const x=e.clientX+cam.x,y=e.clientY+cam.y,n=N.find(n=>Math.hypot(x-n[3],y-n[4]+30)<50);if(n)return say(n,[[1,n[5]],[0,'謝謝，我這就去！']]);const b=B.find(b=>Math.abs(x-b[2])<140&&Math.abs(y-b[3])<110);target=b?{x:b[2],y:b[3]+105}:{x,y}};
+addEventListener('keydown',e=>{if(talk&&(e.code==='Space'||e.key==='Enter')){e.preventDefault();return next()}if(e.key==='Escape'&&isSubjectModalOpen)return closeSubjectMiniGame();if(!isSubjectModalOpen)keys.add(e.key.toLowerCase())});
+addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));addEventListener('blur',()=>keys.clear());
+document.getElementById('start').onclick=()=>{document.getElementById('title').style.display='none';skip.style.display='';keys.clear();mode='intro';t0=performance.now()};
+skip.onclick=wake;const hud=document.getElementById('hud'),crys=document.getElementById('crys');
+document.getElementById('mapb').onclick=()=>showMap=!showMap;
+document.getElementById('bag').onclick=()=>{const got=B.filter(b=>subjectCleared[b[0]]).map(b=>b[5]+b[1]+'水晶');say(FY,[[1,got.length?'背包裡有：'+got.join('、'):'背包還是空的，先去教學樓拿第一顆水晶吧！']])};requestAnimationFrame(loop);
+</script></body></html>
+ 
